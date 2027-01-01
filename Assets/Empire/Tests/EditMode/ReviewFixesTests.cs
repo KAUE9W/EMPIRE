@@ -211,5 +211,33 @@ namespace Empire.Tests.EditMode
             Assert.AreEqual(1, design.ReviewBombs);
             Assert.IsNotEmpty(design.Sentiment);
         }
+
+        [Test]
+        public void AllRemainingSectors_InitializeAndEvaluateRealisticProfiles()
+        {
+            var reg = new SectorRegistry();
+            reg.RegisterDefaults();
+            var sim = new SimulationController(reg, new DomainEventBus(), seed: 46);
+            var date = new DateTime(2027, 1, 1);
+
+            var sectors = new[]
+            {
+                SectorId.Automotive,
+                SectorId.Smartphone,
+                SectorId.Semiconductor,
+                SectorId.Banking,
+                SectorId.Retail
+            };
+            foreach (var sid in sectors)
+            {
+                Company c = sim.CreatePlayerCompany(sid, sid + " Co", "BR", "SP", date, Money.FromUnits(5000000m));
+                ProductInstance p = sim.CreateProduct(c, sid + " Flagship", "1.0", date);
+                Assert.NotNull(p.SectorProfile, sid.ToString());
+                Assert.Greater(p.SectorProfile.OpsCostMultiplier(), 0f, sid.ToString());
+                Assert.Greater(p.SectorProfile.DemandMultiplier(), 0f, sid.ToString());
+                Assert.IsNotEmpty(p.SectorProfile.SummaryLine(), sid.ToString());
+                Assert.IsNotEmpty(p.SectorProfile.IncidentAlert(p.Name), sid.ToString());
+            }
+        }
     }
 }

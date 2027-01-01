@@ -82,6 +82,11 @@ namespace Empire.Companies
                 product.Ai = new AiProductProfile();
                 product.Ai.Evaluate(product, company);
             }
+            else if (company.SectorId != "GameDevelopment")
+            {
+                product.SectorProfile = new SectorProductProfile();
+                product.SectorProfile.Evaluate(product, company);
+            }
             Products.Add(product);
             company.ProductIds.Add(product.Id.Value);
             return product;
@@ -633,6 +638,16 @@ namespace Empire.Companies
                 {
                     company.Reputation = Clamp(0f, 100f, company.Reputation + 5f);
                     AddAlertOnce(company, $"Prêmio da crítica: {p.Name} ({p.Game.Critics}/100)!");
+                }
+                else if (p.SectorProfile != null)
+                {
+                    p.SectorProfile.Evaluate(p, company);
+                    if (p.SectorProfile.RiskPercent >= 25f && Rng.NextDouble() < 0.20)
+                    {
+                        p.SectorProfile.Incidents++;
+                        company.Reputation = Clamp(0f, 100f, company.Reputation - 2f);
+                        AddAlertOnce(company, p.SectorProfile.IncidentAlert(p.Name));
+                    }
                 }
             }
         }

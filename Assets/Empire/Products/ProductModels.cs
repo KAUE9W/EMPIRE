@@ -39,6 +39,7 @@ namespace Empire.Products
         public DateTime CreatedAt;
         [NonSerialized] public GameProject Game;
         [NonSerialized] public AiProductProfile Ai;
+        [NonSerialized] public SectorProductProfile SectorProfile;
         public string LaunchedAtIso = ""; // UTC ISO-8601
         public List<ProductAttributeValue> Attributes = new List<ProductAttributeValue>();
 

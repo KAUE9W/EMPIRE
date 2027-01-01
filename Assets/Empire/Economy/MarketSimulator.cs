@@ -161,6 +161,7 @@ namespace Empire.Economy
             demand *= (float)Math.Exp(-premium);
             if (product.Game != null) demand *= product.Game.Reach(product, month);
             if (product.Ai != null) demand *= product.Ai.ApiRevenueMultiplier();
+            if (product.SectorProfile != null) demand *= product.SectorProfile.DemandMultiplier();
             return demand;
         }
 
@@ -185,6 +186,7 @@ namespace Empire.Economy
             // Custo operacional cresce com usuários/unidades e qualidade.
             float opsPerUnit = GetOpsCostPerUnit(product.SectorId) * (0.7f + (quality * 0.6f));
             if (product.Ai != null) opsPerUnit *= Math.Clamp(0.65f + (product.Ai.CostPer1MTokens / 25f), 0.55f, 1.8f);
+            if (product.SectorProfile != null) opsPerUnit *= product.SectorProfile.OpsCostMultiplier();
             Money operatingCost = Money.FromCents((long)Math.Round(units * opsPerUnit * 100f));
             Money minOps = Money.FromUnits(GetMinMonthlyOps(product.SectorId));
             if (operatingCost < minOps) operatingCost = minOps;

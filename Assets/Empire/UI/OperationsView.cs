@@ -250,6 +250,11 @@ namespace Empire.UI
                 string hot = GameProject.CurrentHotGenre(boot.Clock.Month);
                 _productsText.text = $"Estúdio  |  Tendência: {hot}  •  Wishlist {selected.Game.Wishlist:N0}  •  {selected.Game.Sentiment}  •  Bugs {selected.Game.Bugs}  •  Temp. {selected.Game.Seasons}";
             }
+            else if (selected?.SectorProfile != null)
+            {
+                selected.SectorProfile.Evaluate(selected, boot.PlayerCompany);
+                _productsText.text = selected.SectorProfile.SummaryLine();
+            }
             else
             {
                 _productsText.text = "Produtos";
