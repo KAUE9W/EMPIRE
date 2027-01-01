@@ -75,16 +75,16 @@ namespace Empire.Employees
                 count++;
             }
 
+            float fallbackMorale = company.EmployeeMorale / 100f;
+            float baseSolo = Clamp(0.20f * (0.7f + (fallbackMorale * 0.6f)), 0.15f, 0.35f);
             if (count == 0)
-            {
-                float fallbackMorale = company.EmployeeMorale / 100f;
-                return Clamp(0.35f * (0.7f + (fallbackMorale * 0.6f)), 0.2f, 1.6f);
-            }
+                return baseSolo;
 
-            float avgOutput = sum / count;
             float avgMorale = (morale / count) / 100f;
-            float staffFactor = Clamp(0.55f + (count * 0.06f), 0.5f, 1.6f);
-            return Clamp(avgOutput * (0.75f + (avgMorale * 0.35f)) * staffFactor, 0.2f, 1.8f);
+            float moraleFactor = 0.75f + (avgMorale * 0.35f);
+            // Aditivo com retorno decrescente: toda contratação sempre melhora o departamento.
+            float teamContribution = (float)Math.Pow(sum, 0.65) * 0.48f * moraleFactor;
+            return Clamp(baseSolo + teamContribution, 0.15f, 1.8f);
         }
 
         public string GenerateName()

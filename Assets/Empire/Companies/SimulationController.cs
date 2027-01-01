@@ -52,7 +52,7 @@ namespace Empire.Companies
             return company;
         }
 
-        public ProductInstance CreateProduct(Company company, string name, string version)
+        public ProductInstance CreateProduct(Company company, string name, string version, DateTime? date = null)
         {
             ISectorModule module = Sectors.Get(Enum.Parse<SectorId>(company.SectorId));
             ProductInstance product = new ProductInstance
@@ -62,7 +62,7 @@ namespace Empire.Companies
                 Name = name,
                 Version = version,
                 Status = ProductStatus.InDevelopment,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = date ?? DateTime.UtcNow
             };
 
             IReadOnlyList<ProductAttributeDefinition> attrs = module.ProductAttributes;
@@ -265,10 +265,10 @@ namespace Empire.Companies
             return order;
         }
 
-        public ProductInstance CreateAndLaunchProduct(Company company, string name, string version, Money unitPrice)
+        public ProductInstance CreateAndLaunchProduct(Company company, string name, string version, Money unitPrice, DateTime? date = null)
         {
-            ProductInstance product = CreateProduct(company, name, version);
-            LaunchProduct(product, unitPrice);
+            ProductInstance product = CreateProduct(company, name, version, date);
+            LaunchProduct(product, unitPrice, date);
             return product;
         }
 
@@ -372,7 +372,9 @@ namespace Empire.Companies
                 }
 
                 int days = Math.Max(1, order.DeadlineDays);
-                Money dailyCost = Money.FromCents(order.Budget.Cents / days);
+                long invBase = order.Budget.Cents / days;
+                long invRem = order.Budget.Cents % days;
+                Money dailyCost = Money.FromCents(order.ElapsedDays == days - 1 ? invBase + invRem : invBase);
                 Money cash = company.Ledger.GetBalance("1000");
                 float teamEffectiveness = Hr.TeamEffectiveness(company, Employees, def.DepartmentId);
                 float infra = EstimateInfrastructure(company);
@@ -412,15 +414,19 @@ namespace Empire.Companies
                 ProjectWorkItem project = Projects[i];
                 if (project.Status != ProjectStatus.InProgress) continue;
                 Company company = FindCompany(project.CompanyId);
-                if (company == null || company.Status == CompanyStatus.Bankrupt)
+                if (company == null || company.Status == CompanyStatus.Bankrupt || company.Status == CompanyStatus.Closed)
                 {
                     project.Status = ProjectStatus.Failed;
+                    company?.ActiveProjectIds.Remove(project.Id.Value);
                     continue;
                 }
 
                 float teamEffectiveness = Hr.TeamEffectiveness(company, Employees, project.DepartmentId);
+                int pDays = Math.Max(1, project.DurationDays);
+                long pBase = project.Budget.Cents / pDays;
+                long pRem = project.Budget.Cents % pDays;
                 Money dailyCost = project.DurationDays > 0
-                    ? Money.FromCents(project.Budget.Cents / Math.Max(1, project.DurationDays))
+                    ? Money.FromCents(project.ElapsedDays == pDays - 1 ? pBase + pRem : pBase)
                     : Money.Zero;
                 Money cash = company.Ledger.GetBalance("1000");
                 if (dailyCost.Cents > 0 && cash >= dailyCost)
@@ -436,7 +442,12 @@ namespace Empire.Companies
                     continue;
                 }
 
-                ProjectSimulator.AdvanceDay(project, teamEffectiveness, Rng);
+                ProjectSimulator.AdvanceDay(project, teamEffectiveness, Rng, date);
+
+                if (project.Status == ProjectStatus.Completed)
+                {
+                    ApplyCompletedDepartmentProject(company, project);
+                }
 
                 if (project.Status == ProjectStatus.Completed || project.Status == ProjectStatus.Failed)
                 {
@@ -469,6 +480,7 @@ namespace Empire.Companies
                 Company company = Companies[i];
                 if (company.Status == CompanyStatus.Bankrupt || company.Status == CompanyStatus.Closed) continue;
                 ApplyMonthlyOperatingCosts(company, date);
+                SettlePayables(company, date);
                 BankruptcySystem.Evaluate(company, date);
 
                 if (company.Status == CompanyStatus.Bankrupt)
@@ -506,10 +518,99 @@ namespace Empire.Companies
             return total;
         }
 
+        private static Money GetFixedMonthlyOperations(string sectorId)
+        {
+            return sectorId switch
+            {
+                "Automotive" => Money.FromUnits(45000m),
+                "Semiconductor" => Money.FromUnits(35000m),
+                "Semiconductors" => Money.FromUnits(35000m),
+                "Smartphone" => Money.FromUnits(20000m),
+                "Banking" => Money.FromUnits(18000m),
+                "Retail" => Money.FromUnits(12000m),
+                _ => Money.FromUnits(8000m)
+            };
+        }
+
+        private void SettlePayables(Company company, DateTime date)
+        {
+            Money cash = company.Ledger.GetBalance("1000");
+            if (cash.Cents <= 0) return;
+
+            Money salariesDue = company.Ledger.GetBalance("2300");
+            if (salariesDue.Cents > 0 && cash.Cents > 0)
+            {
+                Money pay = cash >= salariesDue ? salariesDue : cash;
+                company.Ledger.Post(date, "Pagamento de salários em atraso", "PAY-SAL",
+                    new LedgerEntryLine("2300", pay, Money.Zero, "Salários a pagar"),
+                    new LedgerEntryLine("1000", Money.Zero, pay, "Caixa"));
+                cash = company.Ledger.GetBalance("1000");
+            }
+
+            Money accountsDue = company.Ledger.GetBalance("2000");
+            if (accountsDue.Cents > 0 && cash.Cents > 0)
+            {
+                Money pay = cash >= accountsDue ? accountsDue : cash;
+                company.Ledger.Post(date, "Pagamento de contas a pagar", "PAY-AP",
+                    new LedgerEntryLine("2000", pay, Money.Zero, "Contas a pagar"),
+                    new LedgerEntryLine("1000", Money.Zero, pay, "Caixa"));
+            }
+
+            company.CashOnHand = company.Ledger.GetBalance("1000");
+        }
+
+        private void ApplyCompletedDepartmentProject(Company company, ProjectWorkItem project)
+        {
+            float q = Clamp(0f, 1f, (project.Quality - 20f) / 80f);
+            company.Reputation = Clamp(0f, 100f, company.Reputation + (1.0f + q * 3.0f));
+
+            string dept = (project.DepartmentId ?? "operations").ToLowerInvariant();
+            if (dept == "hr")
+            {
+                for (int i = 0; i < Employees.Count; i++)
+                {
+                    Employee e = Employees[i];
+                    if (!e.IsEmployed || e.CompanyId != company.Id) continue;
+                    e.Morale = Clamp(0f, 100f, e.Morale + 3f + (q * 7f));
+                    e.Loyalty = Clamp(0f, 100f, e.Loyalty + 2f + (q * 4f));
+                }
+                company.EmployeeMorale = EstimateAverageMorale(company);
+            }
+            else if (dept == "marketing" || dept == "sales")
+            {
+                company.Reputation = Clamp(0f, 100f, company.Reputation + (1.5f + q * 3.0f));
+                for (int i = 0; i < Products.Count; i++)
+                {
+                    ProductInstance p = Products[i];
+                    if (p.CompanyId != company.Id || p.Status != ProductStatus.Launched) continue;
+                    p.MarketFitScore = Clamp(0f, 100f, p.MarketFitScore + 2f + (q * 4f));
+                }
+            }
+            else if (dept == "quality" || dept == "ai_research" || dept == "research" || dept == "engineering" || dept == "ai_platform" || dept == "rnd")
+            {
+                float boost = 1.5f + (q * 3.0f);
+                for (int i = 0; i < Products.Count; i++)
+                {
+                    ProductInstance p = Products[i];
+                    if (p.CompanyId != company.Id) continue;
+                    for (int a = 0; a < p.Attributes.Count; a++)
+                    {
+                        p.Attributes[a].Value = Clamp(0f, 100f, p.Attributes[a].Value + boost);
+                        p.Attributes[a].TargetValue = Math.Max(p.Attributes[a].TargetValue, p.Attributes[a].Value);
+                    }
+                    p.QualityScore = InvestmentEngine.ComputeQualityScore(p);
+                }
+            }
+            else if ((dept == "operations" || dept == "finance") && company.CashOnHand.Cents > 0)
+            {
+                company.Risk.ActiveAlerts.Clear();
+            }
+        }
+
         private void ApplyMonthlyOperatingCosts(Company company, DateTime date)
         {
             Money payroll = Hr.MonthlyPayroll(company, Employees);
-            Money operations = Money.FromUnits(8000m);
+            Money operations = GetFixedMonthlyOperations(company.SectorId);
             Money total = payroll + operations;
 
             if (total.Cents <= 0) return;

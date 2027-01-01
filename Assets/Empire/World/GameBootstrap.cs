@@ -506,7 +506,7 @@ namespace Empire.World
         private void OnMonthTick(int month, int year)
         {
             Simulation.ProcessMonth(Clock.CurrentDate);
-            Competitors?.ProcessMonth(Simulation, News);
+            Competitors?.ProcessMonth(Simulation, News, Clock.CurrentDate);
             if (PlayerCompany != null)
             {
                 News?.Add(Clock.CurrentDate, "mercado", "Fechamento mensal",
@@ -533,7 +533,8 @@ namespace Empire.World
 
         private void OnProductLaunched(ProductLaunchedEvent evt)
         {
-            News?.Add(evt.OccurredAt.DateTime, "produto", "Produto lançado", $"{evt.ProductName} em {evt.SectorId}", evt.CompanyId.Value);
+            string companyName = Simulation?.FindCompany(evt.CompanyId)?.Name ?? "Empresa";
+            News?.Add(evt.OccurredAt.DateTime, "produto", $"Produto lançado: {evt.ProductName}", $"{companyName} lançou {evt.ProductName} ({evt.SectorId}).", evt.CompanyId.Value);
         }
     }
 }

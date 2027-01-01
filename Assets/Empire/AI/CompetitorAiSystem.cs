@@ -50,7 +50,7 @@ namespace Empire.AI
 
             if (!sim.Sectors.TryGet(sectorId, out _)) return;
             Company rival = sim.CreateCompetitorCompany(sectorId, name, country, city, now, capital);
-            ProductInstance p = sim.CreateAndLaunchProduct(rival, productName, version, Money.FromUnits(price));
+            ProductInstance p = sim.CreateAndLaunchProduct(rival, productName, version, Money.FromUnits(price), now);
 
             ISectorModule module = sim.GetSectorModule(rival.SectorId);
             if (module != null)
@@ -75,9 +75,10 @@ namespace Empire.AI
             }
         }
 
-        public void ProcessMonth(SimulationController sim, NewsFeed news)
+        public void ProcessMonth(SimulationController sim, NewsFeed news, DateTime? date = null)
         {
             if (sim == null) return;
+            DateTime now = date ?? DateTime.UtcNow;
             for (int i = 0; i < sim.Companies.Count; i++)
             {
                 Company c = sim.Companies[i];
@@ -86,7 +87,7 @@ namespace Empire.AI
 
                 List<ProductInstance> products = sim.GetProductsForCompany(c.Id);
                 AdjustPrices(c, products);
-                MaybeInvest(sim, c, products, news);
+                MaybeInvest(sim, c, products, news, now);
                 MaintainStaff(sim, c);
             }
         }
@@ -112,10 +113,11 @@ namespace Empire.AI
             }
         }
 
-        private void MaybeInvest(SimulationController sim, Company company, List<ProductInstance> products, NewsFeed news)
+        private void MaybeInvest(SimulationController sim, Company company, List<ProductInstance> products, NewsFeed news, DateTime now)
         {
             Money cash = company.Ledger.GetBalance("1000");
-            if (cash.Cents < 3000000) return; // R$30k
+            long minCashCents = (long)(MarketSimulator.GetMinMonthlyOps(company.SectorId) * 200m); // 2x min ops
+            if (cash.Cents < Math.Max(3000000L, minCashCents)) return;
             if (products.Count == 0) return;
 
             ISectorModule module = sim.GetSectorModule(company.SectorId);
@@ -140,17 +142,27 @@ namespace Empire.AI
             try
             {
                 sim.QueueInvestmentByDefinitionId(company, target, inv.Id, budget, deadline);
-                news?.Add(DateTime.UtcNow, "concorrente", "Concorrente investiu", $"{company.Name} iniciou {inv.Name} em {target.Name}.", company.Id.Value);
+                news?.Add(now, "concorrente", "Concorrente investiu", $"{company.Name} iniciou {inv.Name} em {target.Name}.", company.Id.Value);
             }
             catch { }
         }
 
         private void MaintainStaff(SimulationController sim, Company company)
         {
+            int staffCap = company.SectorId switch
+            {
+                "Automotive" => 12,
+                "Semiconductor" => 12,
+                "Semiconductors" => 12,
+                "Smartphone" => 8,
+                "Banking" => 8,
+                _ => 6
+            };
             int staff = sim.CountEmployees(company.Id);
-            if (staff >= 3) return;
+            if (staff >= staffCap) return;
             Money cash = company.Ledger.GetBalance("1000");
-            if (cash.Cents < 5000000) return;
+            long minCashCents = (long)(MarketSimulator.GetMinMonthlyOps(company.SectorId) * 300m); // 3x min ops
+            if (cash.Cents < Math.Max(5000000L, minCashCents)) return;
             ISectorModule module = sim.GetSectorModule(company.SectorId);
             if (module == null || module.Roles.Count == 0) return;
             JobRoleDefinition role = module.Roles[_rng.Next(module.Roles.Count)];

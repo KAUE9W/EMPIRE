@@ -13,7 +13,7 @@ Os setores compartilham o estúdio. Faltam os fluxos específicos de treino e be
 ## Status
 - Data: 2027-01-01
 - Fase atual: **Slice jogável multi-setor (beta técnica)** — simulação + EmpireOS + escritório 3D + 7 setores registrados
-- Build jogável: **parcial jogável no Editor** (bootstrap runtime) / sem build Windows ainda
+- Build jogável: **build Windows x64 existente** em `Builds\Windows\Empire.exe` (+ bootstrap runtime no Editor)
 
 ## O que existe
 - Projeto Unity `EMPIRE/` (6000.7.1f1, URP 3D, `--no-cloud`).

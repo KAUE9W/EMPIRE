@@ -37,7 +37,7 @@ namespace Empire.World
         {
             var module = GetCurrentSectorModule();
             if (_hiring) {
-            GUI.Label(new Rect(76,51,820,40),module.Descriptor.Name + (_hiring ? "    /    Contratação" : "    /    Desenvolvimento"),title);
+            GUI.Label(new Rect(76,51,820,40),module.Descriptor.Name + "    /    Contratação",title);
             if (GUI.Button(new Rect(916,50,108,34),"Voltar   Esc")) { _studio = _hiring = false; return; }
             GUI.Label(new Rect(76,102,900,32),"Caixa disponível    " + PlayerCompany.CashOnHand.ToRawString());
                 var roles = module.Roles;

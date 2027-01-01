@@ -79,5 +79,111 @@ namespace Empire.Tests.EditMode
             Assert.AreEqual(InvestmentOrderStatus.Completed, order.Status);
             Assert.IsFalse(company.ActiveProjectIds.Contains(order.Id));
         }
+
+        [Test]
+        public void SameSectorProducts_ShareDemand_InsteadOfMultiplyingMarket()
+        {
+            var sim = new SimulationController(BuildRegistry(), new DomainEventBus(), seed: 40);
+            var date = new DateTime(2027, 1, 1);
+            Company solo = sim.CreatePlayerCompany(SectorId.ArtificialIntelligence, "Solo", "BR", "SP", date, Money.FromUnits(500000m));
+            for (int i = 0; i < 4; i++) sim.HireEmployee(solo, "ai_ml_engineer", "ai_research", null, Empire.Employees.SeniorityLevel.Pleno);
+            ProductInstance pSolo = sim.CreateAndLaunchProduct(solo, "ModelSolo", "1.0", Money.FromUnits(60m), date);
+            sim.ProcessMonth(date.AddMonths(1));
+            int soloUnits = pSolo.UnitsSoldLastMonth;
+
+            var sim2 = new SimulationController(BuildRegistry(), new DomainEventBus(), seed: 40);
+            Company c1 = sim2.CreatePlayerCompany(SectorId.ArtificialIntelligence, "C1", "BR", "SP", date, Money.FromUnits(500000m));
+            Company c2 = sim2.CreateCompetitorCompany(SectorId.ArtificialIntelligence, "C2", "BR", "SP", date, Money.FromUnits(500000m));
+            Company c3 = sim2.CreateCompetitorCompany(SectorId.ArtificialIntelligence, "C3", "BR", "SP", date, Money.FromUnits(500000m));
+            for (int i = 0; i < 4; i++)
+            {
+                sim2.HireEmployee(c1, "ai_ml_engineer", "ai_research", null, Empire.Employees.SeniorityLevel.Pleno);
+                sim2.HireEmployee(c2, "ai_ml_engineer", "ai_research", null, Empire.Employees.SeniorityLevel.Pleno);
+                sim2.HireEmployee(c3, "ai_ml_engineer", "ai_research", null, Empire.Employees.SeniorityLevel.Pleno);
+            }
+            ProductInstance p1 = sim2.CreateAndLaunchProduct(c1, "M1", "1.0", Money.FromUnits(60m), date);
+            ProductInstance p2 = sim2.CreateAndLaunchProduct(c2, "M2", "1.0", Money.FromUnits(60m), date);
+            ProductInstance p3 = sim2.CreateAndLaunchProduct(c3, "M3", "1.0", Money.FromUnits(60m), date);
+            sim2.ProcessMonth(date.AddMonths(1));
+            int totalThree = p1.UnitsSoldLastMonth + p2.UnitsSoldLastMonth + p3.UnitsSoldLastMonth;
+
+            Assert.Less(p1.UnitsSoldLastMonth, soloUnits, "Concorrentes devem reduzir a fatia individual.");
+            Assert.Less(totalThree, soloUnits * 2, "Três produtos não devem triplicar o mercado.");
+        }
+
+        [Test]
+        public void HiringAnyEmployee_AlwaysImprovesDepartmentEffectiveness()
+        {
+            var sim = new SimulationController(BuildRegistry(), new DomainEventBus(), seed: 41);
+            Company company = sim.CreatePlayerCompany(SectorId.ArtificialIntelligence, "Astra", "BR", "SP", new DateTime(2027, 1, 1), Money.FromUnits(500000m));
+
+            float empty = sim.Hr.TeamEffectiveness(company, sim.Employees, "ai_research");
+            sim.HireEmployee(company, "ai_ml_engineer", "ai_research", "Estag", Empire.Employees.SeniorityLevel.Estagiario);
+            float oneIntern = sim.Hr.TeamEffectiveness(company, sim.Employees, "ai_research");
+            Assert.Greater(oneIntern, empty);
+
+            sim.HireEmployee(company, "ai_ml_engineer", "ai_research", "Senior", Empire.Employees.SeniorityLevel.Senior);
+            float internPlusSenior = sim.Hr.TeamEffectiveness(company, sim.Employees, "ai_research");
+            Assert.Greater(internPlusSenior, oneIntern);
+
+            sim.HireEmployee(company, "ai_ml_engineer", "ai_research", "Estag2", Empire.Employees.SeniorityLevel.Estagiario);
+            float addedInternToSenior = sim.Hr.TeamEffectiveness(company, sim.Employees, "ai_research");
+            Assert.Greater(addedInternToSenior, internPlusSenior);
+        }
+
+        [Test]
+        public void ZeroEmployeeAi_HasLimitedCapacity()
+        {
+            var sim = new SimulationController(BuildRegistry(), new DomainEventBus(), seed: 42);
+            Company company = sim.CreatePlayerCompany(SectorId.ArtificialIntelligence, "SoloAI", "BR", "SP", new DateTime(2027, 1, 1), Money.FromUnits(500000m));
+            ProductInstance p = sim.CreateAndLaunchProduct(company, "Model", "1.0", Money.FromUnits(49m), new DateTime(2027, 1, 1));
+            var res = sim.Market.SimulateProductMonth(p, company);
+            Assert.Less(res.UnitsSold, 1000, "Empresa sem equipe não deve ter capacidade de milhares de clientes.");
+        }
+
+        [Test]
+        public void DepartmentOrder_AppliesQualityEffectOnCompletion()
+        {
+            var sim = new SimulationController(BuildRegistry(), new DomainEventBus(), seed: 43);
+            var date = new DateTime(2027, 1, 1);
+            Company company = sim.CreatePlayerCompany(SectorId.ArtificialIntelligence, "Astra", "BR", "SP", date, Money.FromUnits(1000000m));
+            ProductInstance p = sim.CreateProduct(company, "Model", "1.0", date);
+            sim.HireEmployee(company, "ai_ml_engineer", "ai_research", "Dev", Empire.Employees.SeniorityLevel.Senior);
+
+            float repBefore = company.Reputation;
+            float qualBefore = p.QualityScore;
+            ProjectWorkItem project = sim.IssueDepartmentOrder(company, "Pesquisa aplicada", "ai_research", Money.FromUnits(30000m), 5, "COO");
+            for (int d = 0; d < 10; d++) sim.ProcessDay(date.AddDays(d));
+
+            Assert.AreEqual(ProjectStatus.Completed, project.Status);
+            Assert.Greater(company.Reputation, repBefore);
+            Assert.Greater(p.QualityScore, qualBefore);
+            Assert.IsFalse(company.ActiveProjectIds.Contains(project.Id.Value));
+        }
+
+        [Test]
+        public void Payables_AreSettledWhenCashIsAvailable()
+        {
+            var sim = new SimulationController(BuildRegistry(), new DomainEventBus(), seed: 44);
+            var date = new DateTime(2027, 1, 1);
+            Company company = sim.CreatePlayerCompany(SectorId.ArtificialIntelligence, "DebtCo", "BR", "SP", date, Money.Zero);
+            sim.HireEmployee(company, "ai_ml_engineer", "ai_research", "Dev", Empire.Employees.SeniorityLevel.Junior);
+
+            // Mês sem caixa gera passivos 2000 e 2300.
+            sim.ProcessMonth(date.AddMonths(1));
+            Assert.Greater(company.Ledger.GetBalance("2000").Cents, 0);
+            Assert.Greater(company.Ledger.GetBalance("2300").Cents, 0);
+
+            // Injeta caixa suficiente e processa novo mês: passivos devem ser quitados.
+            company.Ledger.Post(date.AddMonths(1).AddDays(5), "Aporte", "CAP-FIX",
+                new LedgerEntryLine("1000", Money.FromUnits(500000m), Money.Zero, "Caixa"),
+                new LedgerEntryLine("3000", Money.Zero, Money.FromUnits(500000m), "Capital"));
+            company.CashOnHand = company.Ledger.GetBalance("1000");
+
+            sim.ProcessMonth(date.AddMonths(2));
+            Assert.AreEqual(0L, company.Ledger.GetBalance("2000").Cents);
+            Assert.AreEqual(0L, company.Ledger.GetBalance("2300").Cents);
+            Assert.IsTrue(company.Ledger.IsBalanced());
+        }
     }
 }

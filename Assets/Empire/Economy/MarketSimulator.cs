@@ -9,7 +9,7 @@ namespace Empire.Economy
 {
     /// <summary>
     /// Simulador de mercado agregado (sem GameObject por consumidor).
-    /// Demanda depende de pre��o, qualidade, reputa��ǜo, adequa��ǜo e condi��ǜo econ��mica.
+    /// Demanda depende de preço, qualidade, reputação, adequação, condição econômica e concorrência no setor.
     /// </summary>
     public sealed class MarketSimulator
     {
@@ -30,6 +30,9 @@ namespace Empire.Economy
             float cycle = (float)Math.Sin((date.Year * 12 + date.Month) * 0.15f) * 0.05f;
             GlobalDemandIndex = Clamp(0.6f, 1.4f, 1.0f + cycle);
 
+            // Agrupa produtos lançados por setor para dividir a demanda entre produtos do jogador e rivais.
+            var bySector = new Dictionary<string, List<(ProductInstance product, Company company, float weight, float valuePerception, float noise)>>(StringComparer.OrdinalIgnoreCase);
+
             for (int i = 0; i < products.Count; i++)
             {
                 ProductInstance product = products[i];
@@ -39,97 +42,156 @@ namespace Empire.Economy
                 if (company == null) continue;
                 if (company.Status == CompanyStatus.Bankrupt || company.Status == CompanyStatus.Closed) continue;
 
-                MonthlyResult result = SimulateProductMonth(product, company);
-                if(product.Game!=null){product.Game.Months++;product.Game.LastRevenue=result.Revenue.Cents;}
-                product.UnitsSoldLastMonth = result.UnitsSold;
-                product.UnitsSoldTotal += result.UnitsSold;
-                product.MarketFitScore = result.MarketFit;
-
-                if (result.Revenue.Cents > 0)
+                string sector = NormalizeSector(product.SectorId);
+                if (!bySector.TryGetValue(sector, out var list))
                 {
-                    company.Ledger.Post(date, $"Receita vendas: {product.Name} {product.Version}", $"SALE-{product.Id.Value}-{date:yyyyMM}",
-                        new LedgerEntryLine("1000", result.Revenue, Money.Zero, "Caixa"),
-                        new LedgerEntryLine("4000", Money.Zero, result.Revenue, "Receita de vendas"));
+                    list = new List<(ProductInstance, Company, float, float, float)>();
+                    bySector[sector] = list;
                 }
 
-                if (result.OperatingCost.Cents > 0)
+                float valuePerception = ComputeValuePerception(product, company);
+                float demandWeight = ComputeRawDemand(product, company, valuePerception);
+                float noise = 0.9f + ((float)_rng.NextDouble() * 0.2f);
+                list.Add((product, company, demandWeight, valuePerception, noise));
+            }
+
+            foreach (var kv in bySector)
+            {
+                var list = kv.Value;
+                float totalWeight = 0f;
+                for (int i = 0; i < list.Count; i++) totalWeight += Math.Max(0f, list[i].weight);
+
+                // Múltiplos produtos/rivais expandem levemente o mercado total, mas dividem clientes.
+                float sectorExpansion = 1f + (0.15f * Math.Min(4, list.Count - 1));
+                float maxSectorDemand = 0f;
+                if (list.Count > 1)
                 {
-                    Money cash = company.Ledger.GetBalance("1000");
-                    if (cash >= result.OperatingCost)
-                    {
-                        company.Ledger.Post(date, $"Custo operacional produto: {product.Name}", $"COST-{product.Id.Value}-{date:yyyyMM}",
-                            new LedgerEntryLine("5500", result.OperatingCost, Money.Zero, "Despesa operacional"),
-                            new LedgerEntryLine("1000", Money.Zero, result.OperatingCost, "Caixa"));
-                    }
-                    else if (cash.Cents > 0)
-                    {
-                        Money payable = result.OperatingCost - cash;
-                        company.Ledger.Post(date, $"Custo operacional produto (parcial): {product.Name}", $"COST-{product.Id.Value}-{date:yyyyMM}",
-                            new LedgerEntryLine("5500", result.OperatingCost, Money.Zero, "Despesa operacional"),
-                            new LedgerEntryLine("1000", Money.Zero, cash, "Caixa"),
-                            new LedgerEntryLine("2000", Money.Zero, payable, "Contas a pagar"));
-                    }
-                    else
-                    {
-                        company.Ledger.Post(date, $"Custo operacional produto (a pagar): {product.Name}", $"COST-{product.Id.Value}-{date:yyyyMM}",
-                            new LedgerEntryLine("5500", result.OperatingCost, Money.Zero, "Despesa operacional"),
-                            new LedgerEntryLine("2000", Money.Zero, result.OperatingCost, "Contas a pagar"));
-                    }
+                    float avgPerception = 0f;
+                    for (int i = 0; i < list.Count; i++) avgPerception += list[i].valuePerception;
+                    avgPerception /= list.Count;
+                    maxSectorDemand = GetBaseMonthlyDemand(kv.Key) * GlobalDemandIndex * (0.25f + (avgPerception * 1.75f)) * sectorExpansion;
                 }
 
-                company.MonthlyRevenue += result.Revenue;
-                company.CashOnHand = company.Ledger.GetBalance("1000");
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var item = list[i];
+                    ProductInstance product = item.product;
+                    Company company = item.company;
+
+                    float targetDemand = item.weight;
+                    if (list.Count > 1 && totalWeight > maxSectorDemand && totalWeight > 0f)
+                    {
+                        float share = Math.Max(0f, item.weight) / totalWeight;
+                        targetDemand = maxSectorDemand * share;
+                    }
+
+                    MonthlyResult result = FinalizeProductMonth(product, company, targetDemand, item.valuePerception, item.noise);
+                    if (product.Game != null) { product.Game.Months++; product.Game.LastRevenue = result.Revenue.Cents; }
+                    product.UnitsSoldLastMonth = result.UnitsSold;
+                    product.UnitsSoldTotal += result.UnitsSold;
+                    product.MarketFitScore = result.MarketFit;
+
+                    if (result.Revenue.Cents > 0)
+                    {
+                        company.Ledger.Post(date, $"Receita vendas: {product.Name} {product.Version}", $"SALE-{product.Id.Value}-{date:yyyyMM}",
+                            new LedgerEntryLine("1000", result.Revenue, Money.Zero, "Caixa"),
+                            new LedgerEntryLine("4000", Money.Zero, result.Revenue, "Receita de vendas"));
+                    }
+
+                    if (result.OperatingCost.Cents > 0)
+                    {
+                        Money cash = company.Ledger.GetBalance("1000");
+                        if (cash >= result.OperatingCost)
+                        {
+                            company.Ledger.Post(date, $"Custo operacional produto: {product.Name}", $"COST-{product.Id.Value}-{date:yyyyMM}",
+                                new LedgerEntryLine("5500", result.OperatingCost, Money.Zero, "Despesa operacional"),
+                                new LedgerEntryLine("1000", Money.Zero, result.OperatingCost, "Caixa"));
+                        }
+                        else if (cash.Cents > 0)
+                        {
+                            Money payable = result.OperatingCost - cash;
+                            company.Ledger.Post(date, $"Custo operacional produto (parcial): {product.Name}", $"COST-{product.Id.Value}-{date:yyyyMM}",
+                                new LedgerEntryLine("5500", result.OperatingCost, Money.Zero, "Despesa operacional"),
+                                new LedgerEntryLine("1000", Money.Zero, cash, "Caixa"),
+                                new LedgerEntryLine("2000", Money.Zero, payable, "Contas a pagar"));
+                        }
+                        else
+                        {
+                            company.Ledger.Post(date, $"Custo operacional produto (a pagar): {product.Name}", $"COST-{product.Id.Value}-{date:yyyyMM}",
+                                new LedgerEntryLine("5500", result.OperatingCost, Money.Zero, "Despesa operacional"),
+                                new LedgerEntryLine("2000", Money.Zero, result.OperatingCost, "Contas a pagar"));
+                        }
+                    }
+
+                    company.MonthlyRevenue += result.Revenue;
+                    company.CashOnHand = company.Ledger.GetBalance("1000");
+                }
             }
         }
 
         public MonthlyResult SimulateProductMonth(ProductInstance product, Company company)
         {
+            float valuePerception = ComputeValuePerception(product, company);
+            float demand = ComputeRawDemand(product, company, valuePerception);
+            float noise = 0.9f + ((float)_rng.NextDouble() * 0.2f);
+            return FinalizeProductMonth(product, company, demand, valuePerception, noise);
+        }
+
+        private static float ComputeValuePerception(ProductInstance product, Company company)
+        {
             float quality = Clamp01(product.QualityScore / 100f);
             float reputation = Clamp01(company.Reputation / 100f);
             float price = Math.Max(1f, (float)product.UnitPrice.Cents / 100f);
 
-            // Pre��o de referǦncia por setor (bem simplificado, mas real e ajustǭvel).
             float referencePrice = GetReferencePrice(product.SectorId);
             float priceFactor = referencePrice / Math.Max(1f, price);
-            // pre��o muito baixo nǜo explode vendas linearmente; pre��o alto pune.
             priceFactor = (float)Math.Pow(Clamp(0.15f, 2.5f, priceFactor), 0.75f);
 
-            float valuePerception = (quality * 0.55f) + (reputation * 0.25f) + (Clamp01(priceFactor / 2.5f) * 0.20f);
+            return (quality * 0.55f) + (reputation * 0.25f) + (Clamp01(priceFactor / 2.5f) * 0.20f);
+        }
+
+        private float ComputeRawDemand(ProductInstance product, Company company, float valuePerception)
+        {
+            float price = Math.Max(1f, (float)product.UnitPrice.Cents / 100f);
+            float referencePrice = GetReferencePrice(product.SectorId);
             float demand = GetBaseMonthlyDemand(product.SectorId) * GlobalDemandIndex * (0.25f + (valuePerception * 1.75f));
 
-            // Ru��do leve de mercado.
-            float noise = 0.9f + ((float)_rng.NextDouble() * 0.2f);
-            // Beyond the reference price, fewer customers can afford the product.
+            // Acima do preço de referência, menos clientes conseguem pagar.
             float premium = Math.Max(0f, price / referencePrice - 1f);
             demand *= (float)Math.Exp(-premium);
             if (product.Game != null) demand *= product.Game.Reach(product);
+            return demand;
+        }
+
+        private static MonthlyResult FinalizeProductMonth(ProductInstance product, Company company, float demand, float valuePerception, float noise)
+        {
+            float quality = Clamp01(product.QualityScore / 100f);
             int units = Math.Max(0, (int)Math.Round(demand * noise));
 
-            // Capacidade operacional simples: sem funcionǭrios/infra, entrega limitada.
+            // Capacidade operacional: limitada pela equipe real (+ fração pequena do fundador solo).
             int capacity = EstimateCapacity(company, product);
             if (units > capacity) units = capacity;
 
             long revenueCents = (long)units * product.UnitPrice.Cents;
             if (product.Game != null)
             {
-                var g=product.Game;
-                if(g.Model==1) revenueCents=(long)units*(800+g.Players*12);
-                revenueCents+=(long)units*Math.Min(10,g.DLC)*320;
+                var g = product.Game;
+                if (g.Model == 1) revenueCents = (long)units * (800 + g.Players * 12);
+                revenueCents += (long)units * Math.Min(10, g.DLC) * 320;
             }
             Money revenue = Money.FromCents(revenueCents);
 
-            // Custo operacional cresce com usuǭrios/unidades e qualidade (servir produto melhor custa mais).
+            // Custo operacional cresce com usuários/unidades e qualidade.
             float opsPerUnit = GetOpsCostPerUnit(product.SectorId) * (0.7f + (quality * 0.6f));
             Money operatingCost = Money.FromCents((long)Math.Round(units * opsPerUnit * 100f));
-            // m��nimo de custo de manuten��ǜo se lan��ado
             Money minOps = Money.FromUnits(GetMinMonthlyOps(product.SectorId));
             if (operatingCost < minOps) operatingCost = minOps;
 
-            if(product.Game!=null)
+            if (product.Game != null)
             {
-                if(product.Game.Online)operatingCost+=Money.FromUnits(2500m+units*1.5m);
-                if(product.Game.Engine==1)operatingCost+=revenue*.05m;
-                if(product.Game.Platform==1 || product.Game.Platform==3)operatingCost+=revenue*.10m;
+                if (product.Game.Online) operatingCost += Money.FromUnits(2500m + units * 1.5m);
+                if (product.Game.Engine == 1) operatingCost += revenue * .05m;
+                if (product.Game.Platform == 1 || product.Game.Platform == 3) operatingCost += revenue * .10m;
             }
             float marketFit = Clamp01(valuePerception) * 100f;
             return new MonthlyResult
@@ -146,7 +208,7 @@ namespace Empire.Economy
             return NormalizeSector(sectorId) switch
             {
                 "ArtificialIntelligence" => 60f,   // assinatura mensal
-                "Automotive" => 90000f,             // pre��o de ve��culo
+                "Automotive" => 90000f,             // preço de veículo
                 "Smartphone" => 2500f,
                 "GameDevelopment" => 120f,
                 "Semiconductor" => 2500f,
@@ -160,8 +222,8 @@ namespace Empire.Economy
         {
             return NormalizeSector(sectorId) switch
             {
-                "ArtificialIntelligence" => 2500f,  // usuǭrios
-                "Automotive" => 120f,               // ve��culos
+                "ArtificialIntelligence" => 2500f,  // usuários
+                "Automotive" => 120f,               // veículos
                 "Smartphone" => 1200f,
                 "GameDevelopment" => 3000f,
                 "Semiconductor" => 400f,
@@ -203,7 +265,7 @@ namespace Empire.Economy
 
         private static int EstimateCapacity(Company company, ProductInstance product)
         {
-            int staff = Math.Max(1, company.EmployeeIds.Count + 5); // bootstrap sem funcionǭrios ainda
+            float staff = 0.25f + company.EmployeeIds.Count; // fundador solo = 0.25; cada contratação soma 1.0
             float infra = 0.5f + (Clamp01(company.Reputation / 100f) * 0.5f);
             float baseCap = staff * 500f * infra;
 
