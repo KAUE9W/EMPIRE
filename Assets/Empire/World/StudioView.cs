@@ -30,7 +30,18 @@ namespace Empire.World
             DesignFill(new Rect(40,24,1020,66),DesignSurface);
             DesignLabel(new Rect(64,39,182,36),"EMPIRE   /   ESTÚDIO",DesignCyan,16,true);
             DesignLabel(new Rect(256,39,470,36),_newGame?"Criar jogo":SelectedProduct.Name,Color.white,23,true);
-            DesignLabel(new Rect(735,40,178,34),PlayerCompany.CashOnHand.ToString(),DesignGreen,17,true);
+            PlayerCompany.CashOnHand = PlayerCompany.Ledger.GetBalance("1000");
+            long committedCents = 0;
+            foreach (var o in Simulation.Investments)
+                if (o.CompanyId == PlayerCompany.Id && o.Status == InvestmentOrderStatus.InProgress)
+                {
+                    int rem = Math.Max(0, o.DeadlineDays - o.ElapsedDays);
+                    committedCents += rem > 0 ? o.Budget.Cents * rem / Math.Max(1, o.DeadlineDays) : 0;
+                }
+            string cashText = committedCents > 0
+                ? $"{PlayerCompany.CashOnHand}  (res. {Money.FromCents(committedCents)})"
+                : PlayerCompany.CashOnHand.ToString();
+            DesignLabel(new Rect(675, 40, 240, 34), cashText, DesignGreen, 15, true);
             if(DesignButton(new Rect(920,42,115,31),"Voltar   Esc")){_studio=false;return;}
             if(!_newGame){DrawProduction(SelectedProduct);return;}
             var g=_design;
@@ -138,7 +149,8 @@ namespace Empire.World
             if(DesignButton(new Rect(695,536,324,39),pending?"Em andamento":$"Investir   {inv.MinCost}   /   {inv.MinDays} dias",false,true,!pending&&PlayerCompany.CashOnHand>=inv.MinCost))
             {
                 Simulation.QueueInvestmentByDefinitionId(PlayerCompany,p,inv.Id,inv.MinCost,inv.MinDays);
-                _studioMessage="Investimento iniciado.";
+                Money perDay = Money.FromCents(inv.MinCost.Cents / Math.Max(1, inv.MinDays));
+                _studioMessage = $"Investimento iniciado: -{perDay}/dia por {inv.MinDays} dias (reservado no topo).";
             }
             DesignLabel(new Rect(695,589,321,70),string.IsNullOrEmpty(g.Blocked)?_studioMessage:g.Blocked,DesignWarning);
         }
