@@ -20,7 +20,7 @@ namespace Empire.Sectors.GameDevelopment
                 Id = SectorId.GameDevelopment,
                 Name = "Game Development",
                 Description = "Estúdio de jogos: criação, publicação e live ops. Compete por gameplay, polimento, retenção e monetização.",
-                SuggestedMinCapital = Money.FromUnits(100000m),
+                SuggestedMinCapital = Money.FromUnits(220000m),
                 SuggestedMaxCapital = Money.FromUnits(10000000m),
                 KeyRisks = new[] { "Atraso de produção", "Recepção ruim", "Custo de live ops", "Cancelamento" },
                 KeyOpportunities = new[] { "IP forte", "Comunidade", "Receita recorrente", "Publishing" }

@@ -61,12 +61,12 @@ namespace Empire.Research
                 Node("ai_r_multi", "Multimodalidade & Ferramentas", "Expande visão computacional e uso de APIs.", 100000m, 14, new[]{"vision","tool_use","creativity"}, 12f));
 
             Add("GameDevelopment",
-                Node("gd_r_gfx", "Gráficos avançados", "Iluminação global, shaders PBR e maior fidelidade.", 45000m, 12, new[]{"graphics","polish"}, 12f),
-                Node("gd_r_engine", "Engine & Ferramentas", "Mais performance e produtividade em todos os jogos.", 75000m, 18, new[]{"performance","stability","originality"}, 10f),
-                Node("gd_r_ai", "IA de NPCs", "Inimigos táticos e mundos mais vivos.", 38000m, 10, new[]{"ai","gameplay"}, 12f),
-                Node("gd_r_phys", "Física realista", "Colisões e destruição interativa.", 42000m, 11, new[]{"physics","stability"}, 12f),
-                Node("gd_r_mp", "Infra Multiplayer", "Netcode dedicado e retenção online.", 50000m, 14, new[]{"multiplayer","retention"}, 12f),
-                Node("gd_r_audio", "Áudio & Narrativa", "Trilha adaptativa e cenas imersivas.", 30000m, 9, new[]{"audio","story","animation"}, 10f));
+                Node("gd_r_gfx", "Gráficos avançados", "Iluminação global, shaders PBR e maior fidelidade.", 32000m, 12, new[]{"graphics","polish"}, 12f),
+                Node("gd_r_engine", "Engine & Ferramentas", "Mais performance e produtividade em todos os jogos.", 55000m, 18, new[]{"performance","stability","originality"}, 10f),
+                Node("gd_r_ai", "IA de NPCs", "Inimigos táticos e mundos mais vivos.", 28000m, 10, new[]{"ai","gameplay"}, 12f),
+                Node("gd_r_phys", "Física realista", "Colisões e destruição interativa.", 30000m, 11, new[]{"physics","stability"}, 12f),
+                Node("gd_r_mp", "Infra Multiplayer", "Netcode dedicado e retenção online.", 36000m, 14, new[]{"multiplayer","retention"}, 12f),
+                Node("gd_r_audio", "Áudio & Narrativa", "Trilha adaptativa e cenas imersivas.", 22000m, 9, new[]{"audio","story","animation"}, 10f));
 
             Add("Automotive",
                 Node("auto_r_ev", "Plataforma elétrica (EV)", "Baterias de alta densidade e maior autonomia.", 450000m, 24, new[]{"range","efficiency"}, 12f),

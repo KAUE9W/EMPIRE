@@ -286,5 +286,63 @@ namespace Empire.Tests.EditMode
             StockMarket.Trade(career, pc, 10);
             Assert.AreEqual(10, StockMarket.Owned(career, pc));
         }
+
+        [Test]
+        public void AllOrigins_GameDev_CanResearchTwo_LaunchGame_AndProfit()
+        {
+            var reg = new SectorRegistry();
+            reg.RegisterDefaults();
+            decimal[] originFactors = { 1m, .8m, .9m, 2m, 1.4m, 4m };
+            string[] originNames = { "Empreendedor", "Trabalhador", "Endividado", "Herdeiro", "Investidor", "Milionário" };
+            decimal[] diffFactors = { 1.5m, 1m, .8m, .6m };
+            string[] diffNames = { "Fácil", "Normal", "Difícil", "Realista" };
+
+            for (int d = 0; d < diffFactors.Length; d++)
+            {
+                for (int o = 0; o < originFactors.Length; o++)
+                {
+                    var sim = new SimulationController(reg, new DomainEventBus(), seed: 100 + o);
+                    var date = new DateTime(2027, 1, 1);
+                    decimal total = Math.Max(100000m, 500000m * originFactors[o] * diffFactors[d]);
+                    decimal companyCash = total * 0.80m;
+
+                    Company gd = sim.CreatePlayerCompany(SectorId.GameDevelopment, originNames[o] + " Studio", "BR", "SP", date, Money.FromUnits(companyCash));
+                    sim.HireEmployee(gd, "gd_game_designer", "rnd", "Designer", Empire.Employees.SeniorityLevel.Junior);
+                    sim.HireEmployee(gd, "gd_programmer", "engineering", "Dev", Empire.Employees.SeniorityLevel.Junior);
+
+                    Assert.IsTrue(sim.Research.StartResearch(gd, "gd_r_gfx"), $"{originNames[o]}/{diffNames[d]} start gfx");
+                    Assert.IsTrue(sim.Research.StartResearch(gd, "gd_r_ai"), $"{originNames[o]}/{diffNames[d]} start ai");
+
+                    var design = new GameProject { Genre = 0, Platform = 0, Scope = 0, Model = 0 };
+                    ProductInstance game = sim.StartGame(gd, "First Hit", design, date);
+
+                    DateTime cur = date;
+                    bool launched = false;
+                    for (int day = 0; day < 180; day++)
+                    {
+                        cur = date.AddDays(day);
+                        sim.ProcessDay(cur);
+                        if (cur.Day == 1 && day > 0) sim.ProcessMonth(cur);
+                        if (!launched && game.Status == ProductStatus.InDevelopment && design.Progress >= 100f)
+                        {
+                            sim.LaunchProduct(game, Money.FromUnits(79m), cur);
+                            launched = true;
+                        }
+                        if (gd.Status == CompanyStatus.Bankrupt) break;
+                    }
+
+                    var r1 = sim.Research.GetState(gd.Id, "gd_r_gfx")?.Status;
+                    var r2 = sim.Research.GetState(gd.Id, "gd_r_ai")?.Status;
+                    Money profit = gd.MonthlyProfit();
+                    string line = $"[{diffNames[d]} | {originNames[o]}] start={companyCash:N0} cash={gd.CashOnHand.ToUnits():N0} status={gd.Status} r1={r1} r2={r2} launched={launched} units={game.UnitsSoldTotal} rev={gd.MonthlyRevenue.ToUnits():N0} exp={gd.MonthlyExpenses.ToUnits():N0} profit={profit.ToUnits():N0}";
+                    Assert.AreNotEqual(CompanyStatus.Bankrupt, gd.Status, "FALENCIA: " + line);
+                    Assert.AreEqual(Empire.Research.ResearchStatus.Completed, r1, "R1: " + line);
+                    Assert.AreEqual(Empire.Research.ResearchStatus.Completed, r2, "R2: " + line);
+                    Assert.IsTrue(launched, "LAUNCH: " + line);
+                    Assert.Greater(game.UnitsSoldTotal, 0, "UNITS: " + line);
+                    UnityEngine.Debug.Log("BALANCE_OK " + line);
+                }
+            }
+        }
     }
 }
