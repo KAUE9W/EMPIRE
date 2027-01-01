@@ -1,0 +1,7 @@
+﻿<Solution>
+  <Project Path="Empire.Runtime.csproj" />
+  <Project Path="Empire.EditModeTests.csproj" />
+  <Project Path="Assembly-CSharp.csproj" />
+  <Project Path="Empire.PlayModeTests.csproj" />
+  <Project Path="Assembly-CSharp-Editor.csproj" />
+</Solution>

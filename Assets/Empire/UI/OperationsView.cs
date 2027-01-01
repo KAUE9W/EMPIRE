@@ -1,0 +1,246 @@
+using System;
+using System.Collections.Generic;
+using Empire.Core;
+using Empire.Products;
+using Empire.World;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Empire.UI
+{
+    public sealed partial class EmpireOSController
+    {
+        private sealed class OperationRow
+        {
+            public Image Background;
+            public Text[] Cells;
+            public string ProductId;
+        }
+
+        private sealed class InvestmentCard
+        {
+            public Image Background;
+            public Text Title, Benefit, Terms, Risk;
+            public int Index;
+        }
+
+        private sealed class OperationsPager
+        {
+            public int Page;
+            public Button Previous, Next;
+            public Text Label;
+
+            public void Bind(int count, int size)
+            {
+                int pages = Mathf.Max(1, (count + size - 1) / size);
+                Page = Mathf.Clamp(Page, 0, pages - 1);
+                Label.text = $"{Page + 1} / {pages}";
+                Previous.interactable = Page > 0;
+                Next.interactable = Page + 1 < pages;
+            }
+        }
+
+        private readonly OperationRow[] _operationRows = new OperationRow[4];
+        private readonly InvestmentCard[] _catalogCards = new InvestmentCard[6];
+        private readonly Dictionary<string, Money> _salesByProduct = new();
+        private OperationsPager _productPager, _catalogPager;
+        private Text _emptyPortfolio, _catalogTitle;
+        private int _journalCursor, _lastCatalogIndex = -1;
+        private ProductInstance _lastProduct;
+        private Empire.Companies.Company _operationsCompany;
+        private static readonly Color OperationGreen = new Color(.25f, .84f, .54f);
+        private static readonly Color ActiveOperation = new Color(.1f, .25f, .2f);
+
+        // Coordinates are fractions from the top left, allowing both sections to grow.
+        private static RectAnchors Area(float x, float y, float w, float h, float inset = 0) =>
+            new RectAnchors(new Vector2(x, 1-y-h), new Vector2(x+w, 1-y),
+                new Vector2(inset, inset), new Vector2(-inset, -inset));
+
+        private static Text OperationText(Transform parent, string name, RectAnchors bounds,
+            int size, Color color, bool bold = false, TextAnchor align = TextAnchor.MiddleLeft)
+        {
+            var label = CreateText(parent, name, bounds, size, align, color, bold);
+            label.supportRichText = false;
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 14;
+            label.resizeTextMaxSize = size;
+            return label;
+        }
+
+        private static Button OperationButton(Transform parent, string label, RectAnchors bounds,
+            Action action, bool primary = false)
+        {
+            var go = CreatePanel(parent, label, bounds, primary ? OperationGreen : Panel2);
+            var button = go.AddComponent<Button>();
+            button.targetGraphic = go.GetComponent<Image>();
+            button.onClick.AddListener(() => action());
+            OperationText(go.transform, "Label", Stretch(), 17, primary ? Color.black : Text,
+                true, TextAnchor.MiddleCenter).text = label;
+            return button;
+        }
+
+        private OperationsPager CreateOperationsPager(Transform parent, float top)
+        {
+            var pager = new OperationsPager();
+            pager.Previous = OperationButton(parent, "Anterior", Area(.77f,top,.08f,.054f),
+                () => { pager.Page--; Refresh(); });
+            pager.Next = OperationButton(parent, "Próxima", Area(.9f,top,.08f,.054f),
+                () => { pager.Page++; Refresh(); });
+            pager.Label = OperationText(parent, "Página", Area(.85f,top,.05f,.054f),
+                16, Muted, false, TextAnchor.MiddleCenter);
+            return pager;
+        }
+
+        private static Text[] OperationColumns(Transform parent, bool header)
+        {
+            string[] names = { "Produto", "Preço atual", "Vendas totais", "Receita total", "Situação" };
+            float[] x = { .015f, .31f, .475f, .62f, .81f, .99f };
+            var cells = new Text[names.Length];
+            for (int i = 0; i < cells.Length; i++)
+            {
+                cells[i] = OperationText(parent, names[i], Area(x[i],0,x[i+1]-x[i]-.01f,1),
+                    header ? 16 : 18, header ? Muted : Text, i == 0);
+                if (header) cells[i].text = names[i];
+            }
+            return cells;
+        }
+
+        private void BuildOperations(Transform parent)
+        {
+            CreatePage(parent, "Operações", out var page, false);
+            var host = page.transform;
+            _productsText = OperationText(host, "Título", Area(.02f,.012f,.48f,.06f), 25, Text, true);
+            _productsText.text = "Operações";
+            OperationButton(host, "Novo produto / lançar", Area(.55f,.016f,.2f,.054f),
+                () => GameBootstrap.Instance.OpenStudio(), true);
+            _productPager = CreateOperationsPager(host, .016f);
+            var header = CreatePanel(host, "Colunas", Area(.02f,.084f,.96f,.047f), Bg);
+            OperationColumns(header.transform, true);
+            for (int i = 0; i < _operationRows.Length; i++)
+            {
+                var go = CreatePanel(host, "Produto", Area(.02f,.134f+i*.057f,.96f,.054f), Panel2);
+                var row = new OperationRow { Background = go.GetComponent<Image>(), Cells = OperationColumns(go.transform, false) };
+                _operationRows[i] = row;
+                var button = go.AddComponent<Button>();
+                button.targetGraphic = row.Background;
+                button.onClick.AddListener(() => {
+                    GameBootstrap.Instance.SelectProductById(row.ProductId);
+                    Refresh();
+                });
+            }
+            _emptyPortfolio = OperationText(host, "Sem produtos", Area(.04f,.15f,.92f,.18f),
+                21, Muted, false, TextAnchor.MiddleCenter);
+            _emptyPortfolio.text = "Escolha um investimento abaixo para desenvolver seu primeiro produto.";
+            _catalogTitle = OperationText(host, "Catálogo", Area(.02f,.377f,.72f,.056f), 23, Text, true);
+            _catalogPager = CreateOperationsPager(host, .378f);
+            for (int i = 0; i < _catalogCards.Length; i++)
+            {
+                var go = CreatePanel(host, "Investimento", Area(.015f+i%3*.323f,.44f+i/3*.274f,.323f,.274f,6), Panel2);
+                var t = go.transform;
+                var card = new InvestmentCard {
+                    Background = go.GetComponent<Image>(),
+                    Title = OperationText(t,"Nome",Area(.045f,.04f,.91f,.18f),21,Text,true),
+                    Benefit = OperationText(t,"Benefício",Area(.045f,.23f,.91f,.24f),17,Muted),
+                    Terms = OperationText(t,"Condições",Area(.045f,.49f,.91f,.17f),17,Text,true),
+                    Risk = OperationText(t,"Risco",Area(.045f,.72f,.41f,.21f),16,Warn)
+                };
+                _catalogCards[i] = card;
+                OperationButton(t, "Iniciar projeto", Area(.49f,.705f,.465f,.23f), () =>
+                {
+                    var boot = GameBootstrap.Instance;
+                    boot.CycleInvestment(card.Index - boot.SelectedInvestmentIndex);
+                    boot.OpenStudio();
+                }, true);
+            }
+        }
+
+        // Use posted sales, so repricing does not change historic revenue.
+        private void UpdateOperationSales(GameBootstrap boot)
+        {
+            var company = boot.PlayerCompany;
+            var journal = company.Ledger.Journal;
+            if (_operationsCompany != company || _journalCursor > journal.Count)
+            {
+                _operationsCompany = company;
+                _journalCursor = 0;
+                _salesByProduct.Clear();
+                _productPager.Page = _catalogPager.Page = 0;
+                _lastCatalogIndex = -1;
+            }
+            for (; _journalCursor < journal.Count; _journalCursor++)
+            {
+                var entry = journal[_journalCursor];
+                string reference = entry.Reference;
+                if (reference == null || !reference.StartsWith("SALE-", StringComparison.Ordinal)) continue;
+                int end = reference.LastIndexOf('-');
+                if (end <= 5) continue;
+                string id = reference.Substring(5, end-5);
+                _salesByProduct.TryGetValue(id, out Money revenue);
+                foreach (var line in entry.Lines)
+                    if (line.AccountCode == "4000") revenue += line.Credit - line.Debit;
+                _salesByProduct[id] = revenue;
+            }
+        }
+
+        private void RefreshProducts(GameBootstrap boot, ProductInstance selected)
+        {
+            UpdateOperationSales(boot);
+            var products = boot.GetPlayerProducts();
+            if (_lastProduct != selected)
+            {
+                _lastProduct = selected;
+                _productPager.Page = boot.SelectedProductIndex / _operationRows.Length;
+            }
+            _productPager.Bind(products.Count, _operationRows.Length);
+            _emptyPortfolio.gameObject.SetActive(products.Count == 0);
+            for (int i = 0; i < _operationRows.Length; i++)
+            {
+                var row = _operationRows[i];
+                int index = _productPager.Page * _operationRows.Length + i;
+                row.Background.gameObject.SetActive(index < products.Count);
+                if (index >= products.Count) continue;
+                var product = products[index];
+                row.ProductId = product.Id.Value;
+                bool active = product == selected;
+                row.Background.color = active ? ActiveOperation : Panel2;
+                row.Cells[0].color = active ? OperationGreen : Text;
+                row.Cells[0].text = (active ? ">  " : "") + product.Name;
+                row.Cells[1].text = product.Status == ProductStatus.Launched ? product.UnitPrice.ToRawString() : "—";
+                row.Cells[2].text = product.UnitsSoldTotal.ToString("N0");
+                _salesByProduct.TryGetValue(row.ProductId, out Money revenue);
+                row.Cells[3].text = revenue.ToRawString();
+                row.Cells[4].text = product.Status switch
+                {
+                    ProductStatus.InDevelopment => boot.Simulation.CanRelease(product) ? "Pronto para lançar" : "Em desenvolvimento",
+                    ProductStatus.Testing => "Em testes",
+                    ProductStatus.Launched => "À venda",
+                    ProductStatus.Discontinued => "Descontinuado",
+                    _ => "Planejado"
+                };
+            }
+
+            var catalog = boot.GetCurrentSectorInvestments();
+            _catalogTitle.text = "Investimentos   /   " + boot.GetCurrentSectorModule()?.Descriptor.Name;
+            if (_lastCatalogIndex != boot.SelectedInvestmentIndex)
+            {
+                _lastCatalogIndex = boot.SelectedInvestmentIndex;
+                _catalogPager.Page = _lastCatalogIndex / _catalogCards.Length;
+            }
+            _catalogPager.Bind(catalog.Count, _catalogCards.Length);
+            for (int i = 0; i < _catalogCards.Length; i++)
+            {
+                var card = _catalogCards[i];
+                card.Index = _catalogPager.Page * _catalogCards.Length + i;
+                card.Background.gameObject.SetActive(card.Index < catalog.Count);
+                if (card.Index >= catalog.Count) continue;
+                var inv = catalog[card.Index];
+                card.Background.color = card.Index == boot.SelectedInvestmentIndex ? ActiveOperation : Panel2;
+                card.Title.text = inv.Name;
+                card.Benefit.text = inv.ExpectedBenefit;
+                card.Terms.text = $"{inv.MinCost} a {inv.MaxCost}    /    {inv.MinDays}–{inv.MaxDays} dias";
+                card.Risk.text = $"Risco   {inv.Risk:P0}";
+                card.Risk.color = inv.Risk >= .3f ? Warn : Muted;
+            }
+        }
+    }
+}

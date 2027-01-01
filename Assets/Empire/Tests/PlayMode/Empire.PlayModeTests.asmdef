@@ -1,0 +1,7 @@
+{
+  "name": "Empire.PlayModeTests",
+  "references": ["Empire.Runtime", "UnityEngine.UI"],
+  "optionalUnityReferences": ["TestAssemblies"],
+  "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+  "autoReferenced": false
+}
