@@ -230,7 +230,7 @@ namespace Empire.UI
             BuildDashboard(dashboard);
             _financeText=CreatePage(content.transform,"Financeiro",out _);
             BuildOperations(content.transform);
-            _investmentsText=CreatePage(content.transform,"Investimentos",out _);
+            BuildInvestments(content.transform);
             _hrText=CreatePage(content.transform,"Equipe",out _);
             BuildRisk(content.transform);
             BuildExchange(content.transform);
@@ -342,6 +342,7 @@ namespace Empire.UI
 
         private void RefreshInvestments(GameBootstrap boot, Company c)
         {
+            RefreshInvestmentCatalog(boot);
             _sb.Clear();
             var inv = boot.SelectedInvestment;
             if (inv != null)

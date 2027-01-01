@@ -40,7 +40,7 @@ namespace Empire.UI
             }
         }
 
-        private readonly OperationRow[] _operationRows = new OperationRow[4];
+        private readonly OperationRow[] _operationRows = new OperationRow[8];
         private readonly InvestmentCard[] _catalogCards = new InvestmentCard[6];
         private readonly Dictionary<string, Money> _salesByProduct = new();
         private OperationsPager _productPager, _catalogPager;
@@ -51,7 +51,6 @@ namespace Empire.UI
         private static readonly Color OperationGreen = new Color(.25f, .84f, .54f);
         private static readonly Color ActiveOperation = new Color(.1f, .25f, .2f);
 
-        // Coordinates are fractions from the top left, allowing both sections to grow.
         private static RectAnchors Area(float x, float y, float w, float h, float inset = 0) =>
             new RectAnchors(new Vector2(x, 1-y-h), new Vector2(x+w, 1-y),
                 new Vector2(inset, inset), new Vector2(-inset, -inset));
@@ -105,20 +104,21 @@ namespace Empire.UI
             return cells;
         }
 
+        // Página 2: apenas Produtos (separada de Investimentos).
         private void BuildOperations(Transform parent)
         {
             CreatePage(parent, "Operações", out var page, false);
             var host = page.transform;
-            _productsText = OperationText(host, "Título", Area(.02f,.012f,.48f,.06f), 25, Text, true);
-            _productsText.text = "Operações";
-            OperationButton(host, "Novo produto / lançar", Area(.55f,.016f,.2f,.054f),
+            _productsText = OperationText(host, "Título", Area(.02f,.015f,.52f,.068f), 20, Text, true);
+            _productsText.text = "Produtos";
+            OperationButton(host, "Novo produto / lançar", Area(.56f,.02f,.19f,.058f),
                 () => GameBootstrap.Instance.OpenStudio(), true);
-            _productPager = CreateOperationsPager(host, .016f);
-            var header = CreatePanel(host, "Colunas", Area(.02f,.084f,.96f,.047f), Bg);
+            _productPager = CreateOperationsPager(host, .02f);
+            var header = CreatePanel(host, "Colunas", Area(.02f,.10f,.96f,.054f), Bg);
             OperationColumns(header.transform, true);
             for (int i = 0; i < _operationRows.Length; i++)
             {
-                var go = CreatePanel(host, "Produto", Area(.02f,.134f+i*.057f,.96f,.054f), Panel2);
+                var go = CreatePanel(host, "Produto", Area(.02f,.16f+i*.092f,.96f,.084f), Panel2);
                 var row = new OperationRow { Background = go.GetComponent<Image>(), Cells = OperationColumns(go.transform, false) };
                 _operationRows[i] = row;
                 var button = go.AddComponent<Button>();
@@ -128,14 +128,21 @@ namespace Empire.UI
                     Refresh();
                 });
             }
-            _emptyPortfolio = OperationText(host, "Sem produtos", Area(.04f,.15f,.92f,.18f),
+            _emptyPortfolio = OperationText(host, "Sem produtos", Area(.04f,.24f,.92f,.22f),
                 21, Muted, false, TextAnchor.MiddleCenter);
-            _emptyPortfolio.text = "Escolha um investimento abaixo para desenvolver seu primeiro produto.";
-            _catalogTitle = OperationText(host, "Catálogo", Area(.02f,.377f,.72f,.056f), 23, Text, true);
-            _catalogPager = CreateOperationsPager(host, .378f);
+            _emptyPortfolio.text = "Nenhum produto criado ainda. Clique em 'Novo produto / lançar' para começar.";
+        }
+
+        // Página 3: catálogo de Investimentos + ordens ativas e por departamento.
+        private void BuildInvestments(Transform parent)
+        {
+            CreatePage(parent, "Investimentos", out var page, false);
+            var host = page.transform;
+            _catalogTitle = OperationText(host, "Catálogo", Area(.02f,.012f,.72f,.056f), 23, Text, true);
+            _catalogPager = CreateOperationsPager(host, .014f);
             for (int i = 0; i < _catalogCards.Length; i++)
             {
-                var go = CreatePanel(host, "Investimento", Area(.015f+i%3*.323f,.44f+i/3*.274f,.323f,.274f,6), Panel2);
+                var go = CreatePanel(host, "Investimento", Area(.015f+i%3*.323f,.078f+i/3*.268f,.323f,.262f,6), Panel2);
                 var t = go.transform;
                 var card = new InvestmentCard {
                     Background = go.GetComponent<Image>(),
@@ -145,13 +152,27 @@ namespace Empire.UI
                     Risk = OperationText(t,"Risco",Area(.045f,.72f,.41f,.21f),16,Warn)
                 };
                 _catalogCards[i] = card;
-                OperationButton(t, "Iniciar projeto", Area(.49f,.705f,.465f,.23f), () =>
+                OperationButton(t, "Investir no selecionado", Area(.45f,.705f,.505f,.23f), () =>
                 {
                     var boot = GameBootstrap.Instance;
                     boot.CycleInvestment(card.Index - boot.SelectedInvestmentIndex);
-                    boot.OpenStudio();
+                    boot.DebugIssueSelectedInvestment();
+                    Refresh();
                 }, true);
             }
+
+            GameObject listCard = CreatePanel(host, "Ordens", Area(.02f,.625f,.96f,.355f), Panel);
+            var scroll = listCard.AddComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 32;
+            listCard.AddComponent<RectMask2D>();
+            _investmentsText = CreateText(listCard.transform, "Text",
+                new RectAnchors(Vector2.up, Vector2.one, new Vector2(24, -18), new Vector2(-24, -18)),
+                18, TextAnchor.UpperLeft, Text);
+            _investmentsText.rectTransform.pivot = new Vector2(0, 1);
+            _investmentsText.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            scroll.content = _investmentsText.rectTransform;
         }
 
         // Use posted sales, so repricing does not change historic revenue.
@@ -219,7 +240,6 @@ namespace Empire.UI
                 };
             }
 
-            var catalog = boot.GetCurrentSectorInvestments();
             if (selected?.Ai != null)
             {
                 selected.Ai.Evaluate(selected, boot.PlayerCompany);
@@ -232,8 +252,13 @@ namespace Empire.UI
             }
             else
             {
-                _productsText.text = "Operações";
+                _productsText.text = "Produtos";
             }
+        }
+
+        private void RefreshInvestmentCatalog(GameBootstrap boot)
+        {
+            var catalog = boot.GetCurrentSectorInvestments();
             _catalogTitle.text = "Investimentos   /   " + boot.GetCurrentSectorModule()?.Descriptor.Name;
             if (_lastCatalogIndex != boot.SelectedInvestmentIndex)
             {
