@@ -336,8 +336,8 @@ namespace Empire.UI
                 {
                     float x = Point(i).x;
                     float left = x - w*.5f - 2, right = x + w*.5f + 2;
-                    Stroke(vh,new Vector2(left,Y(0)),new Vector2(left,Y(_series[i])),w,new Color(.93f,.52f,.26f));
-                    Stroke(vh,new Vector2(right,Y(0)),new Vector2(right,Y(_other[i])),w,new Color(.43f,.45f,.94f));
+                    Stroke(vh,new Vector2(left,Y(0)),new Vector2(left,Y(_series[i])),w,new Color32(249,115,22,255));
+                    Stroke(vh,new Vector2(right,Y(0)),new Vector2(right,Y(_other[i])),w,new Color32(99,102,241,255));
                 }
                 return;
             }

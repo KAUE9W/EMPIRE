@@ -120,10 +120,7 @@ namespace Empire.World
             if (Input.GetKeyDown(KeyCode.Alpha1)) Clock.SetSpeed(SimulationSpeed.Paused);
             if (Input.GetKeyDown(KeyCode.Alpha2)) Clock.SetSpeed(SimulationSpeed.Normal);
             if (Input.GetKeyDown(KeyCode.Alpha3)) Clock.SetSpeed(SimulationSpeed.Fast2);
-            if (Input.GetKeyDown(KeyCode.Alpha4)) Clock.SetSpeed(SimulationSpeed.Fast5);
-            if (Input.GetKeyDown(KeyCode.Alpha5)) Clock.SetSpeed(SimulationSpeed.Fast10);
-            if (Input.GetKeyDown(KeyCode.PageDown)) Clock.AdvanceDays(1);
-            if (Input.GetKeyDown(KeyCode.PageUp)) Clock.AdvanceWeeks(1);
+            if (Input.GetKeyDown(KeyCode.Alpha4)) Clock.SetSpeed(SimulationSpeed.Fast3);
             if (Input.GetKeyDown(KeyCode.H)) OpenHiring();
             if (Input.GetKeyDown(KeyCode.J)) DebugFireLast();
             if (Input.GetKeyDown(KeyCode.O)) DebugIssueOrder();

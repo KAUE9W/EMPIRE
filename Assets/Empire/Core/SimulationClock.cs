@@ -7,6 +7,7 @@ namespace Empire.Core
         Paused = 0,
         Normal = 1,
         Fast2 = 2,
+        Fast3 = 3,
         Fast5 = 5,
         Fast10 = 10
     }

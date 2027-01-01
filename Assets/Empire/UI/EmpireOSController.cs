@@ -16,15 +16,16 @@ namespace Empire.UI
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public sealed partial class EmpireOSController : MonoBehaviour
     {
-        private static readonly Color Bg = new Color32(17,19,21,255);
-        private static readonly Color Panel = new Color32(25,28,32,255);
-        private static readonly Color Panel2 = new Color32(35,39,44,255);
-        private static readonly Color Accent = new Color(0.20f, 0.86f, 0.55f, 1f);
-        private static readonly Color Accent2 = new Color(0.36f, 0.67f, 1f, 1f);
-        private static readonly Color Warn = new Color(1f, 0.73f, 0.29f, 1f);
-        private static readonly Color Danger = new Color(1f, 0.35f, 0.35f, 1f);
-        private static readonly Color Text = new Color(0.92f, 0.94f, 0.97f, 1f);
-        private static readonly Color Muted = new Color(0.68f, 0.71f, 0.77f, 1f);
+        private static readonly Color Bg = new Color32(14,17,23,255);
+        private static readonly Color Panel = new Color32(20,25,34,255);
+        private static readonly Color Panel2 = new Color32(29,36,48,255);
+        private static readonly Color Border = new Color32(38,48,66,255);
+        private static readonly Color Accent = new Color32(34,197,94,255);
+        private static readonly Color Accent2 = new Color32(99,102,241,255);
+        private static readonly Color Warn = new Color32(249,115,22,255);
+        private static readonly Color Danger = new Color32(244,63,94,255);
+        private static readonly Color Text = new Color32(241,245,249,255);
+        private static readonly Color Muted = new Color32(148,163,184,255);
 
         private readonly StringBuilder _sb = new StringBuilder(1024);
         private readonly List<Button> _navButtons = new List<Button>();
@@ -101,13 +102,13 @@ namespace Empire.UI
             Refresh();
         }
 
-        private static readonly Color Cyan = new Color32(83,216,233,255);
+        private static readonly Color Cyan = new Color32(56,189,248,255);
         private readonly string[] _sections = { "Visão geral", "Financeiro", "Produtos", "Investimentos", "Equipe", "Risco", "Bolsa" };
         private readonly Text[] _tabs = new Text[7];
         private readonly OsGlyph[] _tabIcons = new OsGlyph[7];
         private readonly GameObject[] _context = new GameObject[7];
-        private readonly Text[] _speeds = new Text[5];
-        private readonly SimulationSpeed[] _rates = { SimulationSpeed.Paused, SimulationSpeed.Normal, SimulationSpeed.Fast2, SimulationSpeed.Fast5, SimulationSpeed.Fast10 };
+        private readonly Text[] _speeds = new Text[4];
+        private readonly SimulationSpeed[] _rates = { SimulationSpeed.Paused, SimulationSpeed.Normal, SimulationSpeed.Fast2, SimulationSpeed.Fast3 };
         private Text _title, _founderLabel, _sectorLabel, _primaryAction, _quickCreate, _chosenProduct;
 
         private static RectAnchors At(float x, float y, float width, float height)
@@ -166,42 +167,42 @@ namespace Empire.UI
             _root=CreateCanvas("EmpireOSCanvas",transform,2000).gameObject;
             _input=_root.AddComponent<CanvasGroup>();
             CreatePanel(_root.transform,"Surface",Stretch(),Bg);
-            var sidebar=CreatePanel(_root.transform,"Barra lateral",Bounds(0,0,0,1,0,0,-220,0),Panel).transform;
-            Glyph(sidebar,7,At(22,17,31,31),Cyan);
-            Caption(sidebar,"EmpireOS",At(63,13,145,39),27,Cyan,true);
-            Caption(sidebar,"GESTÃO",At(22,84,178,22),14,Muted,true);
-            Caption(sidebar,"OPERAÇÃO",At(22,222,178,22),14,Muted,true);
-            Caption(sidebar,"MERCADO",At(22,408,178,22),14,Muted,true);
-            int[] offsets={114,162,252,300,348,438,486};
+            var sidebar=CreatePanel(_root.transform,"Barra lateral",Bounds(0,0,0,1,0,0,-228,0),Panel).transform;
+            CreatePanel(sidebar,"Divider",Bounds(1,0,0,1,-1,0,0,0),Border);
+            Glyph(sidebar,7,At(22,18,30,30),Cyan);
+            Caption(sidebar,"EmpireOS",At(62,14,148,38),26,Cyan,true);
+            Caption(sidebar,"VISÃO GERAL",At(22,78,184,22),13,Muted,true);
+            Caption(sidebar,"OPERAÇÕES",At(22,208,184,22),13,Muted,true);
+            Caption(sidebar,"MERCADO",At(22,388,184,22),13,Muted,true);
+            int[] offsets={104,150,236,282,328,414,460};
             for(int i=0;i<_sections.Length;i++)
             {
                 int page=i;
-                var b=Clickable(sidebar,_sections[i],At(12,offsets[i],196,43),Panel,()=>ShowPage(page));
-                _tabIcons[i]=Glyph(b.transform,i,At(12,11,21,21),Muted);
-                _tabs[i]=Caption(b.transform,_sections[i],At(44,0,148,43),17,Text);
+                var b=Clickable(sidebar,_sections[i],At(12,offsets[i],204,42),Panel,()=>ShowPage(page));
+                _tabIcons[i]=Glyph(b.transform,i,At(12,11,20,20),Muted);
+                _tabs[i]=Caption(b.transform,_sections[i],At(42,0,154,42),16,Text);
                 _navButtons.Add(b);
             }
-            Caption(sidebar,"NOTÍCIAS",At(22,565,178,24),14,Muted,true);
-            _dashboardFeed=CreateText(sidebar,"Feed",Bounds(0,0,1,1,22,106,18,607),15,TextAnchor.UpperLeft,Muted);
-            var profile=CreatePanel(sidebar,"Perfil",Bounds(0,0,1,0,12,15,12,-88),Panel2).transform;
+            Caption(sidebar,"NOTÍCIAS",At(22,526,184,22),13,Muted,true);
+            _dashboardFeed=CreateText(sidebar,"Feed",Bounds(0,0,1,1,22,160,16,554),14,TextAnchor.UpperLeft,Muted);
+            Command(sidebar,"Salvar",Bounds(0,0,.5f,0,12,102,4,-138),b=>b.QuickSave());
+            Command(sidebar,"Carregar",Bounds(.5f,0,.5f,0,4,102,12,-138),b=>b.QuickLoad());
+            var profile=CreatePanel(sidebar,"Perfil",Bounds(0,0,1,0,12,14,12,-86),Panel2).transform;
             Glyph(profile,4,At(12,24,24,24),Cyan);
-            _founderLabel=Caption(profile,"",At(48,10,138,27),16,Text,true);
-            _sectorLabel=Caption(profile,"",At(48,36,138,26),15,Muted);
+            _founderLabel=Caption(profile,"",At(48,10,144,27),16,Text,true);
+            _sectorLabel=Caption(profile,"",At(48,36,144,26),14,Muted);
 
-            var main=CreateRect(_root.transform,"Workspace",Bounds(0,0,1,1,220,0,0,0)).transform;
-            var top=CreatePanel(main,"Header",Bounds(0,1,1,0,1,-66,0,0),Panel).transform;
-            _headerLeft=Caption(top,"",Bounds(0,0,1,1,24,7,1030,7),20,Text,true);
-            _headerRight=Caption(top,"",FromRight(816,11,202,44),17,Text,false,TextAnchor.MiddleCenter);
+            var main=CreateRect(_root.transform,"Workspace",Bounds(0,0,1,1,228,0,0,0)).transform;
+            var top=CreatePanel(main,"Header",Bounds(0,1,1,0,0,-66,0,0),Panel).transform;
+            CreatePanel(top,"HeaderBorder",Bounds(0,0,1,0,0,0,0,-1),Border);
+            _headerLeft=Caption(top,"",Bounds(0,0,1,1,24,7,580,7),20,Text,true);
+            _headerRight=Caption(top,"",FromRight(362,11,196,44),16,Text,false,TextAnchor.MiddleCenter);
             for(int i=0;i<_rates.Length;i++)
             {
                 int index=i;
-                _speeds[i]=Command(top,i==0?"II":((int)_rates[i])+"x",FromRight(751-i*56,14,50,38),b=>b.Clock.SetSpeed(_rates[index]));
+                _speeds[i]=Command(top,i==0?"II":((int)_rates[i])+"x",FromRight(302-i*54,14,48,38),b=>b.Clock.SetSpeed(_rates[index]));
             }
-            Command(top,"+1 dia",FromRight(432,14,79,38),b=>b.Clock.AdvanceDays(1));
-            Command(top,"+1 semana",FromRight(316,14,110,38),b=>b.Clock.AdvanceWeeks(1));
-            Command(top,"Salvar",FromRight(216,14,82,38),b=>b.QuickSave());
-            Command(top,"Carregar",FromRight(116,14,94,38),b=>b.QuickLoad());
-            Command(top,"Fechar  E",FromRight(18,14,92,38),b=>SetOpen(false));
+            Command(top,"Fechar  E",FromRight(18,14,96,38),b=>SetOpen(false));
 
             var sub=CreateRect(main,"Title",Bounds(0,1,1,0,24,-139,24,67)).transform;
             _title=Caption(sub,"",At(0,10,210,52),23,Text,true);
@@ -267,7 +268,7 @@ namespace Empire.UI
                 bool active=i==_activePage;
                 _pages[i].SetActive(active);
                 if (_context[i]!=null) _context[i].SetActive(active);
-                _navButtons[i].image.color=active?new Color32(27,56,64,255):Panel;
+                _navButtons[i].image.color=active?new Color32(20,42,64,255):Panel;
                 _tabs[i].color=active?Cyan:Text;
                 _tabIcons[i].color=active?Cyan:Muted;
             }
