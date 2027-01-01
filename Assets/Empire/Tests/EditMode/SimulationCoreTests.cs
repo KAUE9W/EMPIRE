@@ -174,8 +174,8 @@ namespace Empire.Tests.EditMode
             ProductInstance product = sim.CreateProduct(company, "Astra LLM", "1.0");
             float codingBefore = product.GetAttribute("coding").Value;
 
-            InvestmentOrder order = sim.QueueInvestment(company, product, "ai_coding", Money.FromUnits(80000m), 30);
             Money cashBefore = company.Ledger.GetBalance("1000");
+            InvestmentOrder order = sim.QueueInvestment(company, product, "ai_coding", Money.FromUnits(80000m), 30);
 
             sim.ProcessDay(new DateTime(2027, 1, 2));
 
