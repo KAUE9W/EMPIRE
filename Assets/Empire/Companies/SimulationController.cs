@@ -155,6 +155,14 @@ namespace Empire.Companies
             };
             Projects.Add(project);
             company.ActiveProjectIds.Add(project.Id.Value);
+            if (budget.Cents > 0 && company.Ledger.GetBalance("1000") >= budget)
+            {
+                company.Ledger.Post(company.FoundedDate, $"Projeto: {project.Name}", $"PRJ-{project.Id.Value}",
+                    new LedgerEntryLine("5400", budget, Money.Zero, project.Name),
+                    new LedgerEntryLine("1000", Money.Zero, budget, "Caixa"));
+                company.CashOnHand = company.Ledger.GetBalance("1000");
+                project.Spent = budget;
+            }
             return project;
         }
 
@@ -171,6 +179,15 @@ namespace Empire.Companies
                 Status = InvestmentOrderStatus.InProgress,
                 RequestedBy = "player"
             };
+
+            if (budget.Cents > 0 && company.Ledger.GetBalance("1000") >= budget)
+            {
+                company.Ledger.Post(company.FoundedDate, $"Investimento: {investmentDefinitionId}", $"INV-{order.Id}",
+                    new LedgerEntryLine("5400", budget, Money.Zero, investmentDefinitionId),
+                    new LedgerEntryLine("1000", Money.Zero, budget, "Caixa"));
+                company.CashOnHand = company.Ledger.GetBalance("1000");
+                order.Notes = "PREPAID";
+            }
 
             Investments.Add(order);
             company.ActiveProjectIds.Add(order.Id);
@@ -392,18 +409,21 @@ namespace Empire.Companies
                 float teamEffectiveness = Hr.TeamEffectiveness(company, Employees, def.DepartmentId);
                 float infra = EstimateInfrastructure(company);
 
-                if (dailyCost.Cents > 0 && cash >= dailyCost)
+                if (order.Notes != "PREPAID")
                 {
-                    company.Ledger.Post(date, $"Investimento: {def.Name}", $"INV-{order.Id}",
-                        new LedgerEntryLine("5400", dailyCost, Money.Zero, def.Name),
-                        new LedgerEntryLine("1000", Money.Zero, dailyCost, "Caixa"));
-                    company.CashOnHand = company.Ledger.GetBalance("1000");
-                }
-                else
-                {
-                    // Sem caixa: investimento trava (sem progresso) até haver liquidez.
-                    AddAlertOnce(company, $"Sem caixa para investimento diário: {def.Name}.");
-                    continue;
+                    if (dailyCost.Cents > 0 && cash >= dailyCost)
+                    {
+                        company.Ledger.Post(date, $"Investimento: {def.Name}", $"INV-{order.Id}",
+                            new LedgerEntryLine("5400", dailyCost, Money.Zero, def.Name),
+                            new LedgerEntryLine("1000", Money.Zero, dailyCost, "Caixa"));
+                        company.CashOnHand = company.Ledger.GetBalance("1000");
+                    }
+                    else
+                    {
+                        // Sem caixa: investimento trava (sem progresso) até haver liquidez.
+                        AddAlertOnce(company, $"Sem caixa para investimento diário: {def.Name}.");
+                        continue;
+                    }
                 }
 
                 InvestmentEngine.ApplyProgress(order, def, product, teamEffectiveness, infra, Rng);
@@ -442,17 +462,20 @@ namespace Empire.Companies
                     ? Money.FromCents(project.ElapsedDays == pDays - 1 ? pBase + pRem : pBase)
                     : Money.Zero;
                 Money cash = company.Ledger.GetBalance("1000");
-                if (dailyCost.Cents > 0 && cash >= dailyCost)
+                if (project.Spent.Cents < project.Budget.Cents)
                 {
-                    company.Ledger.Post(date, $"Projeto: {project.Name}", $"PRJ-{project.Id.Value}",
-                        new LedgerEntryLine("5400", dailyCost, Money.Zero, project.Name),
-                        new LedgerEntryLine("1000", Money.Zero, dailyCost, "Caixa"));
-                    company.CashOnHand = company.Ledger.GetBalance("1000");
-                }
-                else if (dailyCost.Cents > 0)
-                {
-                    AddAlertOnce(company, $"Sem caixa para projeto diário: {project.Name}.");
-                    continue;
+                    if (dailyCost.Cents > 0 && cash >= dailyCost)
+                    {
+                        company.Ledger.Post(date, $"Projeto: {project.Name}", $"PRJ-{project.Id.Value}",
+                            new LedgerEntryLine("5400", dailyCost, Money.Zero, project.Name),
+                            new LedgerEntryLine("1000", Money.Zero, dailyCost, "Caixa"));
+                        company.CashOnHand = company.Ledger.GetBalance("1000");
+                    }
+                    else if (dailyCost.Cents > 0)
+                    {
+                        AddAlertOnce(company, $"Sem caixa para projeto diário: {project.Name}.");
+                        continue;
+                    }
                 }
 
                 ProjectSimulator.AdvanceDay(project, teamEffectiveness, Rng, date);

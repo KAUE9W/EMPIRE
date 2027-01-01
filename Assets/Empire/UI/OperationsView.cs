@@ -203,6 +203,29 @@ namespace Empire.UI
             }
         }
 
+        private static string FormatProductStatus(GameBootstrap boot, ProductInstance product)
+        {
+            if (product.Status == ProductStatus.InDevelopment)
+            {
+                bool ready = boot.Simulation.CanRelease(product);
+                if (product.Game != null)
+                    return ready ? $"Pronto p/ lançar ({product.Game.Progress:0}%)" : $"Em dev ({product.Game.Progress:0}%)";
+                float best = 0f;
+                var invs = boot.Simulation.Investments;
+                for (int i = 0; i < invs.Count; i++)
+                    if (invs[i].TargetProductId == product.Id.Value && invs[i].Progress > best)
+                        best = invs[i].Progress;
+                return ready ? $"Pronto p/ lançar ({best:0}%)" : $"Em dev ({best:0}%)";
+            }
+            return product.Status switch
+            {
+                ProductStatus.Testing => "Em testes",
+                ProductStatus.Launched => "À venda",
+                ProductStatus.Discontinued => "Descontinuado",
+                _ => "Planejado"
+            };
+        }
+
         private void RefreshProducts(GameBootstrap boot, ProductInstance selected)
         {
             UpdateOperationSales(boot);
@@ -230,14 +253,7 @@ namespace Empire.UI
                 row.Cells[2].text = product.UnitsSoldTotal.ToString("N0");
                 _salesByProduct.TryGetValue(row.ProductId, out Money revenue);
                 row.Cells[3].text = revenue.ToRawString();
-                row.Cells[4].text = product.Status switch
-                {
-                    ProductStatus.InDevelopment => boot.Simulation.CanRelease(product) ? "Pronto para lançar" : "Em desenvolvimento",
-                    ProductStatus.Testing => "Em testes",
-                    ProductStatus.Launched => "À venda",
-                    ProductStatus.Discontinued => "Descontinuado",
-                    _ => "Planejado"
-                };
+                row.Cells[4].text = FormatProductStatus(boot, product);
             }
 
             if (selected?.Ai != null)

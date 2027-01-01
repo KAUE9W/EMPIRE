@@ -25,8 +25,8 @@ namespace Empire.Tests.EditMode
 
         [Test] public void DevelopmentChargesOnceAndSurvivesReload()
         {
-            var p=Create(new GameProject());
             var initial=company.CashOnHand;
+            var p=Create(new GameProject());
             Assert.IsFalse(sim.CanRelease(p));
             sim.ProcessDay(date);
             Assert.AreEqual(initial.Cents-p.Game.Spent,company.CashOnHand.Cents);

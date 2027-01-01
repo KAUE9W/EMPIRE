@@ -118,6 +118,15 @@ namespace Empire.Companies
             p.Game=design;
             p.CreatedAt=date;
             design.Initialize(p);
+            if(design.Budget>0)
+            {
+                var upfront=Money.FromCents(design.Budget);
+                c.Ledger.Post(date,"Produção: "+p.Name,"GAME-"+p.Id.Value,
+                    new LedgerEntryLine("5400",upfront,Money.Zero,"Desenvolvimento"),
+                    new LedgerEntryLine("1000",Money.Zero,upfront,"Caixa"));
+                c.CashOnHand=c.Ledger.GetBalance("1000");
+                design.Spent=design.Budget;
+            }
             return p;
         }
 
@@ -125,10 +134,19 @@ namespace Empire.Companies
         {
             if(p?.Game==null || p.Status!=ProductStatus.Launched || type<1 || type>4 || p.Game.UpdateType!=0) return false;
             var c=FindCompany(p.CompanyId);
-            if(c==null || c.CashOnHand.ToUnits()<GameProject.TaskPrices[type])return false;
+            long priceCents=(long)GameProject.TaskPrices[type]*100;
+            if(c==null || c.Ledger.GetBalance("1000").Cents<priceCents)return false;
+            if(priceCents>0)
+            {
+                var amount=Money.FromCents(priceCents);
+                c.Ledger.Post(DateTime.UtcNow,GameProject.Tasks[type]+" • "+p.Name,"GAME-"+p.Id.Value,
+                    new LedgerEntryLine("5400",amount,Money.Zero,"Desenvolvimento"),
+                    new LedgerEntryLine("1000",Money.Zero,amount,"Caixa"));
+                c.CashOnHand=c.Ledger.GetBalance("1000");
+            }
             p.Game.UpdateType=type;
             p.Game.UpdateDay=0;
-            p.Game.UpdateCost=0;
+            p.Game.UpdateCost=priceCents;
             return true;
         }
 
@@ -155,11 +173,10 @@ namespace Empire.Companies
                 skill=Math.Min(4,skill);
                 float step=100f*(.76f+skill*.31f)*(g.Focus==1?.81f:g.Focus==2?.86f:1f)/g.Work;
                 int kind=g.UpdateType;
-                long due=updating ? (long)GameProject.TaskPrices[kind]*100*(g.UpdateDay+1)/GameProject.TaskDays[kind]-g.UpdateCost
-                    : (long)Math.Round(g.Budget*Math.Min(100d,g.Progress+(double)step)/100d)-g.Spent;
-                if(!updating && g.Progress+step>=100)due=g.Budget-g.Spent;
+                long fullUpdate=(long)GameProject.TaskPrices[kind]*100;
+                long due=updating ? Math.Max(0,fullUpdate-g.UpdateCost) : Math.Max(0,g.Budget-g.Spent);
                 if(!updating)g.Days++;
-                if(c.CashOnHand.Cents<due){g.Blocked="Sem caixa • produção suspensa";continue;}
+                if(due>0 && c.CashOnHand.Cents<due){g.Blocked="Sem caixa • produção suspensa";continue;}
                 g.Blocked="";
                 if(due>0)
                 {

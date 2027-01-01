@@ -92,7 +92,7 @@ namespace Empire.Tests.EditMode
             sim.ProcessMonth(date.AddMonths(1));
 
             var ledger = company.Ledger;
-            Assert.AreEqual(Money.FromUnits(10000m).Cents, ledger.GetBalance("5400").Cents);
+            Assert.AreEqual(Money.FromUnits(100000m).Cents, ledger.GetBalance("5400").Cents);
             var operations = ledger.GetBalance("5500");
             Assert.Greater(operations.Cents, Money.FromUnits(8000m).Cents);
             Assert.AreEqual((operations + ledger.GetBalance("5400")).Cents, company.MonthlyExpenses.Cents);

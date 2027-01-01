@@ -153,6 +153,17 @@ namespace Empire.Research
             if (node == null) return false;
             var existing = GetState(company.Id, nodeId);
             if (existing != null) return false;
+            if (node.Cost.Cents > 0 && company.Ledger.GetBalance("1000") < node.Cost) return false;
+
+            long spent = 0L;
+            if (node.Cost.Cents > 0)
+            {
+                company.Ledger.Post(company.FoundedDate, $"Pesquisa: {node.Name}", $"RND-{node.Id}",
+                    new LedgerEntryLine("5400", node.Cost, Money.Zero, node.Name),
+                    new LedgerEntryLine("1000", Money.Zero, node.Cost, "Caixa"));
+                company.CashOnHand = company.Ledger.GetBalance("1000");
+                spent = node.Cost.Cents;
+            }
 
             _states.Add(new ResearchState
             {
@@ -161,7 +172,7 @@ namespace Empire.Research
                 Status = ResearchStatus.InProgress,
                 ElapsedDays = 0,
                 Progress = 0f,
-                SpentCents = 0L
+                SpentCents = spent
             });
             return true;
         }
@@ -183,12 +194,11 @@ namespace Empire.Research
                 long baseDaily = node.Cost.Cents / days;
                 long rem = node.Cost.Cents % days;
                 long todayCents = st.ElapsedDays == days - 1 ? baseDaily + rem : baseDaily;
-                Money daily = Money.FromCents(todayCents);
-                Money cash = company.Ledger.GetBalance("1000");
-                if (daily.Cents > 0 && cash < daily) continue;
-
-                if (daily.Cents > 0)
+                if (st.SpentCents < node.Cost.Cents && todayCents > 0)
                 {
+                    Money daily = Money.FromCents(todayCents);
+                    Money cash = company.Ledger.GetBalance("1000");
+                    if (cash < daily) continue;
                     company.Ledger.Post(date, $"Pesquisa: {node.Name}", $"RND-{node.Id}",
                         new LedgerEntryLine("5400", daily, Money.Zero, node.Name),
                         new LedgerEntryLine("1000", Money.Zero, daily, "Caixa"));
