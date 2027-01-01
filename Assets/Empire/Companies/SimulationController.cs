@@ -77,6 +77,11 @@ namespace Empire.Companies
             }
 
             product.QualityScore = InvestmentEngine.ComputeQualityScore(product);
+            if (company.SectorId == "ArtificialIntelligence")
+            {
+                product.Ai = new AiProductProfile();
+                product.Ai.Evaluate(product, company);
+            }
             Products.Add(product);
             company.ProductIds.Add(product.Id.Value);
             return product;
@@ -481,6 +486,7 @@ namespace Empire.Companies
                 if (company.Status == CompanyStatus.Bankrupt || company.Status == CompanyStatus.Closed) continue;
                 ApplyMonthlyOperatingCosts(company, date);
                 SettlePayables(company, date);
+                EvaluateSectorSpecialEvents(company, date);
                 BankruptcySystem.Evaluate(company, date);
 
                 if (company.Status == CompanyStatus.Bankrupt)
@@ -604,6 +610,30 @@ namespace Empire.Companies
             else if ((dept == "operations" || dept == "finance") && company.CashOnHand.Cents > 0)
             {
                 company.Risk.ActiveAlerts.Clear();
+            }
+        }
+
+        private void EvaluateSectorSpecialEvents(Company company, DateTime date)
+        {
+            for (int i = 0; i < Products.Count; i++)
+            {
+                ProductInstance p = Products[i];
+                if (p.CompanyId != company.Id || p.Status != ProductStatus.Launched) continue;
+                if (p.Ai != null)
+                {
+                    p.Ai.Evaluate(p, company);
+                    if (p.Ai.HallucinationRate > 25f && Rng.NextDouble() < 0.25)
+                    {
+                        p.Ai.SafetyIncidents++;
+                        company.Reputation = Clamp(0f, 100f, company.Reputation - 2.5f);
+                        AddAlertOnce(company, $"Incidente de segurança/alucinação em {p.Name} ({p.Ai.HallucinationRate:0.#}%).");
+                    }
+                }
+                else if (p.Game != null && date.Month == 12 && p.Game.Critics >= 85)
+                {
+                    company.Reputation = Clamp(0f, 100f, company.Reputation + 5f);
+                    AddAlertOnce(company, $"Prêmio da crítica: {p.Name} ({p.Game.Critics}/100)!");
+                }
             }
         }
 

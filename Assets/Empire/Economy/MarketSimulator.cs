@@ -50,7 +50,7 @@ namespace Empire.Economy
                 }
 
                 float valuePerception = ComputeValuePerception(product, company);
-                float demandWeight = ComputeRawDemand(product, company, valuePerception);
+                float demandWeight = ComputeRawDemand(product, company, valuePerception, date.Month);
                 float noise = 0.9f + ((float)_rng.NextDouble() * 0.2f);
                 list.Add((product, company, demandWeight, valuePerception, noise));
             }
@@ -150,7 +150,7 @@ namespace Empire.Economy
             return (quality * 0.55f) + (reputation * 0.25f) + (Clamp01(priceFactor / 2.5f) * 0.20f);
         }
 
-        private float ComputeRawDemand(ProductInstance product, Company company, float valuePerception)
+        private float ComputeRawDemand(ProductInstance product, Company company, float valuePerception, int month = 0)
         {
             float price = Math.Max(1f, (float)product.UnitPrice.Cents / 100f);
             float referencePrice = GetReferencePrice(product.SectorId);
@@ -159,7 +159,8 @@ namespace Empire.Economy
             // Acima do preço de referência, menos clientes conseguem pagar.
             float premium = Math.Max(0f, price / referencePrice - 1f);
             demand *= (float)Math.Exp(-premium);
-            if (product.Game != null) demand *= product.Game.Reach(product);
+            if (product.Game != null) demand *= product.Game.Reach(product, month);
+            if (product.Ai != null) demand *= product.Ai.ApiRevenueMultiplier();
             return demand;
         }
 
@@ -183,6 +184,7 @@ namespace Empire.Economy
 
             // Custo operacional cresce com usuários/unidades e qualidade.
             float opsPerUnit = GetOpsCostPerUnit(product.SectorId) * (0.7f + (quality * 0.6f));
+            if (product.Ai != null) opsPerUnit *= Math.Clamp(0.65f + (product.Ai.CostPer1MTokens / 25f), 0.55f, 1.8f);
             Money operatingCost = Money.FromCents((long)Math.Round(units * opsPerUnit * 100f));
             Money minOps = Money.FromUnits(GetMinMonthlyOps(product.SectorId));
             if (operatingCost < minOps) operatingCost = minOps;

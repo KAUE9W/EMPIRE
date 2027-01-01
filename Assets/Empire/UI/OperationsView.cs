@@ -220,6 +220,20 @@ namespace Empire.UI
             }
 
             var catalog = boot.GetCurrentSectorInvestments();
+            if (selected?.Ai != null)
+            {
+                selected.Ai.Evaluate(selected, boot.PlayerCompany);
+                _productsText.text = $"IA {selected.Ai.TierLabel}  |  MMLU {selected.Ai.Mmlu:0}  •  HumanEval {selected.Ai.HumanEval:0}  •  GSM8K {selected.Ai.Gsm8k:0}  •  {selected.Ai.LatencyMs:0}ms  •  Aluc. {selected.Ai.HallucinationRate:0.#}%  •  B2B: {selected.Ai.ApiContracts}";
+            }
+            else if (selected?.Game != null)
+            {
+                string hot = GameProject.CurrentHotGenre(boot.Clock.Month);
+                _productsText.text = $"Estúdio  |  Tendência: {hot}  •  Wishlist {selected.Game.Wishlist:N0}  •  {selected.Game.Sentiment}  •  Bugs {selected.Game.Bugs}  •  Temp. {selected.Game.Seasons}";
+            }
+            else
+            {
+                _productsText.text = "Operações";
+            }
             _catalogTitle.text = "Investimentos   /   " + boot.GetCurrentSectorModule()?.Descriptor.Name;
             if (_lastCatalogIndex != boot.SelectedInvestmentIndex)
             {

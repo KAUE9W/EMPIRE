@@ -12,16 +12,17 @@ namespace Empire.Products
         public int Genre, Platform, Engine, Art, Audience, Scope, World, Realism, Model, Funding=1, Schedule=1, Focus;
         public bool Campaign=true, Online;
         public int Days, Bugs, Critics, Players, Updates, DLC, Months, UpdateType, UpdateDay;
+        public int Wishlist, ReviewBombs, Seasons;
         public long Spent, UpdateCost, LastRevenue;
         public float Progress, Effort, TestEffort;
-        public string Blocked="";
+        public string Blocked="", Sentiment="Sem avaliação";
         public static readonly string[] Genres={"Ação","Aventura","RPG","Simulação","Estratégia","Corrida","Esportes","Terror","Mundo aberto","Luta","FPS","Casual"};
         public static readonly string[] Platforms={"PC","Console","Mobile","Multiplataforma"};
         public static readonly string[] Models={"Premium","Gratuito + itens","Assinatura","Licenciamento"};
         public static readonly string[] Phases={"Pré-produção","Protótipo","Produção","Alpha","Beta","Otimização","Testes","Pronto"};
-        public static readonly string[] Tasks={"","Correção","DLC","Expansão"};
-        public static readonly int[] TaskDays={0,7,14,28};
-        public static readonly int[] TaskPrices={0,4000,15000,45000};
+        public static readonly string[] Tasks={"","Correção","DLC","Expansão","Temporada"};
+        public static readonly int[] TaskDays={0,7,14,28,21};
+        public static readonly int[] TaskPrices={0,4000,15000,45000,22000};
         static readonly string[] Needs={"gameplay","story","story","physics","ai","physics","animation","audio","content","animation","performance","ui"};
         public int Phase => Progress<10?0:Progress<22?1:Progress<65?2:Progress<76?3:Progress<86?4:Progress<94?5:Progress<100?6:7;
         public int Work => (Scope==0?24:Scope==1?55:110) + World*10 + Realism*6 + (Online?15:0) + (Campaign?6:0)
@@ -30,6 +31,8 @@ namespace Empire.Products
         public long Budget => (long)Work*(Scope==0?650:Scope==1?1300:2400)*(Funding+2)*100/3;
         public float FeatureFit => (Genre==11 && Platform==2 || Genre==10 && Online || Genre==2 && Campaign || Genre==8 && World==2 ? 1.18f:1f)
             * (Audience==0 && (Genre==7 || Genre==10)?0.72f:1f);
+        public static int CurrentHotGenreIndex(int month) => Math.Abs(month - 1) % Genres.Length;
+        public static string CurrentHotGenre(int month) => Genres[CurrentHotGenreIndex(month)];
         public static float Stat(ProductInstance p,string id) => p.GetAttribute(id)?.Value ?? 30f;
         static void Add(ProductInstance p,string id,float amount) => p.SetAttribute(id,Math.Clamp(Stat(p,id)+amount,0,100));
         public void Initialize(ProductInstance product)
@@ -56,6 +59,9 @@ namespace Empire.Products
             Add(p,Needs[Genre],output*.55f);
             Add(p,"stability",output*(Focus==2?1.5f:.7f));
             Add(p,Focus==0?"content":Focus==1?"originality":"performance",output*.68f);
+            // Wishlists crescem mais rápido após Alpha/Beta conforme a qualidade sobe.
+            float hypeRate = next >= 65f ? 320f : next >= 22f ? 140f : 55f;
+            Wishlist += Math.Max(10, (int)Math.Round(gain * hypeRate * (0.5f + p.QualityScore / 100f)));
             Progress=next;
             p.QualityScore=InvestmentEngine.ComputeQualityScore(p);
         }
@@ -64,27 +70,36 @@ namespace Empire.Products
             float quality=(Stat(p,"gameplay")*2+Stat(p,Needs[Genre])*2+Stat(p,"stability")+Stat(p,"originality")+p.ComputeAverageAttribute())/7;
             float penalty=(100-Progress)*.78f + Math.Min(25,Bugs*.75f);
             Critics=Math.Clamp((int)(quality+13+Effort*.035f-penalty),1,100);
-            Players=Math.Clamp((int)(Critics*.7f+Stat(p,"performance")*.3f+5-Bugs*.4f),1,100);
+            int bombPenalty = 0;
+            if (Bugs >= 18) { bombPenalty = 12; ReviewBombs++; }
+            Players=Math.Clamp((int)(Critics*.7f+Stat(p,"performance")*.3f+5-Bugs*.4f-bombPenalty),1,100);
+            Sentiment = Players >= 85 ? "Extremamente positivo" : Players >= 72 ? "Muito positivo" : Players >= 58 ? "Positivo" : Players >= 42 ? "Misto" : "Negativo";
             c.Reputation=Math.Clamp(c.Reputation+(Players-60)*.15f,0,100);
         }
         public void FinishUpdate(ProductInstance p)
         {
             int kind=UpdateType;
             Updates++;
-            if (kind>1) DLC+=kind-1;
+            if (kind==4) Seasons++;
+            else if (kind>1) DLC+=kind-1;
             Bugs=Math.Max(0,Bugs-(kind==1?15:3));
-            Add(p,kind==1?"stability":"content",kind==3?18:10);
-            Add(p,kind==1?"performance":"retention",8);
-            Players=Math.Min(100,Players+(kind==1?6:kind==2?4:9));
+            Add(p,kind==1?"stability":"content",kind==3?18:kind==4?14:10);
+            Add(p,kind==1?"performance":"retention",kind==4?15:8);
+            Players=Math.Min(100,Players+(kind==1?6:kind==2?4:kind==4?8:9));
+            if (kind==4) Wishlist += 4500;
+            Sentiment = Players >= 85 ? "Extremamente positivo" : Players >= 72 ? "Muito positivo" : Players >= 58 ? "Positivo" : Players >= 42 ? "Misto" : "Negativo";
             p.QualityScore=InvestmentEngine.ComputeQualityScore(p);
             p.Version="1."+Updates;
             UpdateType=UpdateDay=0;
         }
-        public float Reach(ProductInstance p)
+        public float Reach(ProductInstance p, int month = 0)
         {
             float access=Platform==3?1.55f:Platform==2?1.22f:Platform==1?.88f:1;
             float decay=Model==0?Math.Max(.22f,1.35f-Months*.12f):Math.Max(.6f,1-Months*.025f);
-            return FeatureFit*access*decay*(.24f+Players*.009f+Critics*.004f)*(.7f+Stat(p,"performance")*.006f)
+            float trendBoost = (month >= 1 && Genre == CurrentHotGenreIndex(month)) ? 1.22f : 1.0f;
+            float wishBoost = 1f + Math.Min(0.60f, Wishlist / 50000f);
+            float seasonBoost = 1f + Math.Min(0.45f, Seasons * 0.12f);
+            return FeatureFit*access*decay*trendBoost*wishBoost*seasonBoost*(.24f+Players*.009f+Critics*.004f)*(.7f+Stat(p,"performance")*.006f)
                 *(Model==1?3.2f:Model==2?1.25f:Model==3?.55f:1)*(1+Math.Min(5,DLC)*.09f);
         }
     }
@@ -108,7 +123,7 @@ namespace Empire.Companies
 
         public bool ScheduleUpdate(ProductInstance p,int type)
         {
-            if(p?.Game==null || p.Status!=ProductStatus.Launched || type<1 || type>3 || p.Game.UpdateType!=0) return false;
+            if(p?.Game==null || p.Status!=ProductStatus.Launched || type<1 || type>4 || p.Game.UpdateType!=0) return false;
             var c=FindCompany(p.CompanyId);
             if(c==null || c.CashOnHand.ToUnits()<GameProject.TaskPrices[type])return false;
             p.Game.UpdateType=type;

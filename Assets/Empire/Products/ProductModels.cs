@@ -38,6 +38,7 @@ namespace Empire.Products
         public float MarketFitScore;  // 0-100 derivado
         public DateTime CreatedAt;
         [NonSerialized] public GameProject Game;
+        [NonSerialized] public AiProductProfile Ai;
         public string LaunchedAtIso = ""; // UTC ISO-8601
         public List<ProductAttributeValue> Attributes = new List<ProductAttributeValue>();
 

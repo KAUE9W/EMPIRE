@@ -185,5 +185,31 @@ namespace Empire.Tests.EditMode
             Assert.AreEqual(0L, company.Ledger.GetBalance("2300").Cents);
             Assert.IsTrue(company.Ledger.IsBalanced());
         }
+
+        [Test]
+        public void AiProduct_ComputesBenchmarks_AndGameTracksWishlistAndReviewBomb()
+        {
+            var reg = new SectorRegistry();
+            reg.RegisterDefaults();
+            var sim = new SimulationController(reg, new DomainEventBus(), seed: 45);
+            var date = new DateTime(2027, 1, 1);
+
+            Company aiCo = sim.CreatePlayerCompany(SectorId.ArtificialIntelligence, "DeepAI", "BR", "SP", date, Money.FromUnits(1000000m));
+            ProductInstance aiProd = sim.CreateProduct(aiCo, "DeepModel", "1.0", date);
+            Assert.NotNull(aiProd.Ai);
+            Assert.Greater(aiProd.Ai.Mmlu, 0f);
+            Assert.Greater(aiProd.Ai.LatencyMs, 0f);
+            Assert.Greater(aiProd.Ai.CostPer1MTokens, 0f);
+
+            Company gdCo = sim.CreatePlayerCompany(SectorId.GameDevelopment, "Indies", "BR", "SP", date, Money.FromUnits(1000000m));
+            var design = new GameProject { Genre = 0, Platform = 0, Scope = 0 };
+            ProductInstance gameProd = sim.StartGame(gdCo, "Epic Quest", design, date);
+            design.Advance(gameProd, 30f, 1f, 0f);
+            Assert.Greater(design.Wishlist, 0);
+            design.Bugs = 25;
+            design.Review(gameProd, gdCo);
+            Assert.AreEqual(1, design.ReviewBombs);
+            Assert.IsNotEmpty(design.Sentiment);
+        }
     }
 }
