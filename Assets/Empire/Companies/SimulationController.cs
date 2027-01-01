@@ -157,7 +157,7 @@ namespace Empire.Companies
             company.ActiveProjectIds.Add(project.Id.Value);
             if (budget.Cents > 0 && company.Ledger.GetBalance("1000") >= budget)
             {
-                company.Ledger.Post(company.FoundedDate, $"Projeto: {project.Name}", $"PRJ-{project.Id.Value}",
+                company.Ledger.Post(DateTime.UtcNow, $"Projeto: {project.Name}", $"PRJ-{project.Id.Value}",
                     new LedgerEntryLine("5400", budget, Money.Zero, project.Name),
                     new LedgerEntryLine("1000", Money.Zero, budget, "Caixa"));
                 company.CashOnHand = company.Ledger.GetBalance("1000");
@@ -182,7 +182,7 @@ namespace Empire.Companies
 
             if (budget.Cents > 0 && company.Ledger.GetBalance("1000") >= budget)
             {
-                company.Ledger.Post(company.FoundedDate, $"Investimento: {investmentDefinitionId}", $"INV-{order.Id}",
+                company.Ledger.Post(DateTime.UtcNow, $"Investimento: {investmentDefinitionId}", $"INV-{order.Id}",
                     new LedgerEntryLine("5400", budget, Money.Zero, investmentDefinitionId),
                     new LedgerEntryLine("1000", Money.Zero, budget, "Caixa"));
                 company.CashOnHand = company.Ledger.GetBalance("1000");

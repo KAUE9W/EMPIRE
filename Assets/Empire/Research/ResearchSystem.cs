@@ -158,7 +158,7 @@ namespace Empire.Research
             long spent = 0L;
             if (node.Cost.Cents > 0)
             {
-                company.Ledger.Post(company.FoundedDate, $"Pesquisa: {node.Name}", $"RND-{node.Id}",
+                company.Ledger.Post(DateTime.UtcNow, $"Pesquisa: {node.Name}", $"RND-{node.Id}",
                     new LedgerEntryLine("5400", node.Cost, Money.Zero, node.Name),
                     new LedgerEntryLine("1000", Money.Zero, node.Cost, "Caixa"));
                 company.CashOnHand = company.Ledger.GetBalance("1000");
