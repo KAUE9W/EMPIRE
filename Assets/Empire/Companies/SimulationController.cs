@@ -513,6 +513,7 @@ namespace Empire.Companies
                 SettlePayables(company, date);
                 EvaluateSectorSpecialEvents(company, date);
                 BankruptcySystem.Evaluate(company, date);
+                StockMarket.RecordMonth(company);
 
                 if (company.Status == CompanyStatus.Bankrupt)
                 {

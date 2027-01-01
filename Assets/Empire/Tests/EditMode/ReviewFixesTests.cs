@@ -261,5 +261,30 @@ namespace Empire.Tests.EditMode
             ProductInstance future = sim.CreateProduct(gd, "Game 2", "1.0", date.AddDays(30));
             Assert.Greater(future.GetAttribute("graphics").Value, gfxBefore);
         }
+
+        [Test]
+        public void StockMarket_PlayerIpo_ListsCompany_Generates12MHistory_AndAllowsTrading()
+        {
+            var reg = new SectorRegistry();
+            reg.RegisterDefaults();
+            var sim = new SimulationController(reg, new DomainEventBus(), seed: 48);
+            var date = new DateTime(2027, 1, 1);
+
+            Company pc = sim.CreatePlayerCompany(SectorId.ArtificialIntelligence, "NovaTech", "BR", "SP", date, Money.FromUnits(1000000m));
+            pc.Reputation = 20f;
+            Assert.IsFalse(StockMarket.CanIpo(pc));
+
+            pc.Reputation = 40f;
+            Assert.IsTrue(StockMarket.CanIpo(pc));
+            long cashBefore = pc.CashOnHand.Cents;
+            string msg = StockMarket.LaunchIpo(pc, date);
+            Assert.IsTrue(StockMarket.IsPublic(pc), msg);
+            Assert.Greater(pc.CashOnHand.Cents, cashBefore);
+            Assert.AreEqual(12, StockMarket.GetHistory12M(pc).Length);
+
+            var career = new CareerState { CompanyId = pc.Id.Value, PersonalCashCents = 50000000L };
+            StockMarket.Trade(career, pc, 10);
+            Assert.AreEqual(10, StockMarket.Owned(career, pc));
+        }
     }
 }
