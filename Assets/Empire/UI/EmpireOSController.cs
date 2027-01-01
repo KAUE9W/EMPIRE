@@ -103,10 +103,10 @@ namespace Empire.UI
         }
 
         private static readonly Color Cyan = new Color32(56,189,248,255);
-        private readonly string[] _sections = { "Visão geral", "Financeiro", "Produtos", "Investimentos", "Equipe", "Risco", "Bolsa" };
-        private readonly Text[] _tabs = new Text[7];
-        private readonly OsGlyph[] _tabIcons = new OsGlyph[7];
-        private readonly GameObject[] _context = new GameObject[7];
+        private readonly string[] _sections = { "Visão geral", "Financeiro", "Produtos", "Investimentos", "Equipe", "Risco", "Bolsa", "Pesquisa" };
+        private readonly Text[] _tabs = new Text[8];
+        private readonly OsGlyph[] _tabIcons = new OsGlyph[8];
+        private readonly GameObject[] _context = new GameObject[8];
         private readonly Text[] _speeds = new Text[4];
         private readonly SimulationSpeed[] _rates = { SimulationSpeed.Paused, SimulationSpeed.Normal, SimulationSpeed.Fast2, SimulationSpeed.Fast3 };
         private Text _title, _founderLabel, _sectorLabel, _primaryAction, _quickCreate, _chosenProduct;
@@ -171,20 +171,21 @@ namespace Empire.UI
             CreatePanel(sidebar,"Divider",Bounds(1,0,0,1,-1,0,0,0),Border);
             Glyph(sidebar,7,At(22,18,30,30),Cyan);
             Caption(sidebar,"EmpireOS",At(62,14,148,38),26,Cyan,true);
-            Caption(sidebar,"VISÃO GERAL",At(22,78,184,22),13,Muted,true);
-            Caption(sidebar,"OPERAÇÕES",At(22,208,184,22),13,Muted,true);
-            Caption(sidebar,"MERCADO",At(22,388,184,22),13,Muted,true);
-            int[] offsets={104,150,236,282,328,414,460};
+            Caption(sidebar,"VISÃO GERAL",At(22,74,184,22),13,Muted,true);
+            Caption(sidebar,"OPERAÇÕES",At(22,196,184,22),13,Muted,true);
+            Caption(sidebar,"MERCADO",At(22,412,184,22),13,Muted,true);
+            // Índices: 0 Visão, 1 Financeiro, 2 Produtos, 3 Invest., 4 Equipe, 5 Risco, 6 Bolsa, 7 Pesquisa
+            int[] offsets={98,142,222,266,354,438,482,310};
             for(int i=0;i<_sections.Length;i++)
             {
                 int page=i;
-                var b=Clickable(sidebar,_sections[i],At(12,offsets[i],204,42),Panel,()=>ShowPage(page));
-                _tabIcons[i]=Glyph(b.transform,i,At(12,11,20,20),Muted);
-                _tabs[i]=Caption(b.transform,_sections[i],At(42,0,154,42),16,Text);
+                var b=Clickable(sidebar,_sections[i],At(12,offsets[i],204,40),Panel,()=>ShowPage(page));
+                _tabIcons[i]=Glyph(b.transform,i==7?3:i,At(12,10,20,20),Muted);
+                _tabs[i]=Caption(b.transform,_sections[i],At(42,0,154,40),16,Text);
                 _navButtons.Add(b);
             }
-            Caption(sidebar,"NOTÍCIAS",At(22,526,184,22),13,Muted,true);
-            _dashboardFeed=CreateText(sidebar,"Feed",Bounds(0,0,1,1,22,160,16,554),14,TextAnchor.UpperLeft,Muted);
+            Caption(sidebar,"NOTÍCIAS",At(22,534,184,22),13,Muted,true);
+            _dashboardFeed=CreateText(sidebar,"Feed",Bounds(0,0,1,1,22,160,16,560),14,TextAnchor.UpperLeft,Muted);
             Command(sidebar,"Salvar",Bounds(0,0,.5f,0,12,102,4,-138),b=>b.QuickSave());
             Command(sidebar,"Carregar",Bounds(.5f,0,.5f,0,4,102,12,-138),b=>b.QuickLoad());
             var profile=CreatePanel(sidebar,"Perfil",Bounds(0,0,1,0,12,14,12,-86),Panel2).transform;
@@ -234,6 +235,7 @@ namespace Empire.UI
             _hrText=CreatePage(content.transform,"Equipe",out _);
             BuildRisk(content.transform);
             BuildExchange(content.transform);
+            BuildResearch(content.transform);
         }
 
         private static void CreateNew(GameBootstrap boot)
@@ -320,6 +322,7 @@ namespace Empire.UI
                 case 4: RefreshHr(boot, c); break;
                 case 5: RefreshRisk(c); break;
                 case 6: RefreshExchange(boot); break;
+                case 7: RefreshResearch(boot, c); break;
             }
         }
 

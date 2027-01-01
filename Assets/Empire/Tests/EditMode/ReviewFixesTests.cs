@@ -239,5 +239,27 @@ namespace Empire.Tests.EditMode
                 Assert.IsNotEmpty(p.SectorProfile.IncidentAlert(p.Name), sid.ToString());
             }
         }
+
+        [Test]
+        public void ResearchSystem_CompletesAndAppliesPermanentBonusToExistingAndNewProducts()
+        {
+            var reg = new SectorRegistry();
+            reg.RegisterDefaults();
+            var sim = new SimulationController(reg, new DomainEventBus(), seed: 47);
+            var date = new DateTime(2027, 1, 1);
+
+            Company gd = sim.CreatePlayerCompany(SectorId.GameDevelopment, "TechStudio", "BR", "SP", date, Money.FromUnits(500000m));
+            ProductInstance existing = sim.CreateProduct(gd, "Game 1", "1.0", date);
+            float gfxBefore = existing.GetAttribute("graphics").Value;
+
+            Assert.IsTrue(sim.Research.StartResearch(gd, "gd_r_gfx"));
+            for (int d = 0; d < 25; d++) sim.ProcessDay(date.AddDays(d));
+
+            Assert.AreEqual(Empire.Research.ResearchStatus.Completed, sim.Research.GetState(gd.Id, "gd_r_gfx").Status);
+            Assert.Greater(existing.GetAttribute("graphics").Value, gfxBefore);
+
+            ProductInstance future = sim.CreateProduct(gd, "Game 2", "1.0", date.AddDays(30));
+            Assert.Greater(future.GetAttribute("graphics").Value, gfxBefore);
+        }
     }
 }

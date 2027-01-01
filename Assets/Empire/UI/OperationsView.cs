@@ -286,5 +286,106 @@ namespace Empire.UI
                 card.Risk.color = inv.Risk >= .3f ? Warn : Muted;
             }
         }
+
+        // Página 7: Pesquisa & Desenvolvimento (tecnologia permanente para toda a empresa).
+        private sealed class ResearchCard
+        {
+            public Image Background;
+            public Text Title, Desc, Meta, Status;
+            public Button StartBtn;
+            public Text StartLabel;
+            public string NodeId;
+        }
+
+        private readonly ResearchCard[] _researchCards = new ResearchCard[6];
+        private Text _researchHeader;
+
+        private void BuildResearch(Transform parent)
+        {
+            CreatePage(parent, "Pesquisa", out var page, false);
+            var host = page.transform;
+            _researchHeader = OperationText(host, "TituloPesquisa", Area(.02f,.015f,.96f,.06f), 22, Text, true);
+            _researchHeader.text = "Pesquisa & Desenvolvimento (bônus permanente)";
+
+            for (int i = 0; i < _researchCards.Length; i++)
+            {
+                var go = CreatePanel(host, "PesquisaCard", Area(.015f+i%3*.323f,.095f+i/3*.425f,.323f,.41f,6), Panel2);
+                var t = go.transform;
+                var card = new ResearchCard
+                {
+                    Background = go.GetComponent<Image>(),
+                    Title = OperationText(t, "Nome", Area(.05f,.05f,.90f,.16f), 20, Text, true),
+                    Desc = OperationText(t, "Desc", Area(.05f,.22f,.90f,.26f), 16, Muted),
+                    Meta = OperationText(t, "Meta", Area(.05f,.50f,.90f,.14f), 15, Cyan, true),
+                    Status = OperationText(t, "Status", Area(.05f,.65f,.90f,.10f), 14, Warn)
+                };
+                card.StartBtn = OperationButton(t, "Pesquisar", Area(.05f,.77f,.90f,.16f), () =>
+                {
+                    var boot = GameBootstrap.Instance;
+                    if (boot?.PlayerCompany == null || string.IsNullOrEmpty(card.NodeId)) return;
+                    if (boot.Simulation.Research.StartResearch(boot.PlayerCompany, card.NodeId))
+                    {
+                        boot.Simulation.EventBus.Publish(new ProjectCompletedEvent
+                        {
+                            OccurredAt = new DateTimeOffset(boot.Clock.CurrentDate),
+                            CompanyId = boot.PlayerCompany.Id,
+                            ProjectName = "Pesquisa iniciada: " + card.Title.text,
+                            Success = true
+                        });
+                    }
+                    Refresh();
+                }, true);
+                card.StartLabel = card.StartBtn.GetComponentInChildren<Text>();
+                _researchCards[i] = card;
+            }
+        }
+
+        private void RefreshResearch(GameBootstrap boot, Empire.Companies.Company c)
+        {
+            var nodes = boot.Simulation.Research.GetNodesForSector(c.SectorId);
+            int done = 0;
+            for (int i = 0; i < nodes.Count; i++)
+                if (boot.Simulation.Research.GetState(c.Id, nodes[i].Id)?.Status == Empire.Research.ResearchStatus.Completed) done++;
+            _researchHeader.text = $"Pesquisa & Desenvolvimento   /   {boot.GetCurrentSectorModule()?.Descriptor.Name}   •   {done}/{nodes.Count} concluídas";
+
+            for (int i = 0; i < _researchCards.Length; i++)
+            {
+                var card = _researchCards[i];
+                bool show = i < nodes.Count;
+                card.Background.gameObject.SetActive(show);
+                if (!show) continue;
+                var n = nodes[i];
+                var st = boot.Simulation.Research.GetState(c.Id, n.Id);
+                card.NodeId = n.Id;
+                card.Title.text = n.Name;
+                card.Desc.text = n.Description;
+                card.Meta.text = $"{n.Cost}  •  {n.Days}d  •  +{n.BonusAmount:0} em {string.Join(", ", n.BonusAttributes)}";
+
+                if (st == null)
+                {
+                    card.Background.color = Panel2;
+                    card.Status.text = "Disponível";
+                    card.Status.color = Muted;
+                    card.StartBtn.interactable = true;
+                    card.StartLabel.text = "Pesquisar";
+                }
+                else if (st.Status == Empire.Research.ResearchStatus.InProgress)
+                {
+                    card.Background.color = new Color32(20, 42, 64, 255);
+                    card.Status.text = $"Em andamento: {st.Progress:0}% ({st.ElapsedDays}/{n.Days}d)";
+                    card.Status.color = Cyan;
+                    card.StartBtn.interactable = false;
+                    card.StartLabel.text = "Pesquisando...";
+                }
+                else
+                {
+                    card.Background.color = ActiveOperation;
+                    card.Status.text = "Concluída (bônus ativo)";
+                    card.Status.color = OperationGreen;
+                    card.StartBtn.interactable = false;
+                    card.StartLabel.text = "Concluída";
+                }
+            }
+        }
     }
 }

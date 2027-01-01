@@ -6,6 +6,7 @@ using Empire.Sectors;
 using Empire.Finance;
 using Empire.Economy;
 using Empire.Employees;
+using Empire.Research;
 
 namespace Empire.Companies
 {
@@ -25,6 +26,7 @@ namespace Empire.Companies
         public readonly Random Rng;
         public readonly MarketSimulator Market;
         public readonly EmployeeService Hr;
+        public readonly ResearchSystem Research = new ResearchSystem();
 
         public SimulationController(SectorRegistry sectors, DomainEventBus eventBus, int seed = 12345)
         {
@@ -87,6 +89,7 @@ namespace Empire.Companies
                 product.SectorProfile = new SectorProductProfile();
                 product.SectorProfile.Evaluate(product, company);
             }
+            Research.ApplyCompletedBonuses(company.Id, product);
             Products.Add(product);
             company.ProductIds.Add(product.Id.Value);
             return product;
@@ -469,6 +472,23 @@ namespace Empire.Companies
                         ProjectId = project.Id,
                         ProjectName = project.Name,
                         Success = project.Status == ProjectStatus.Completed
+                    });
+                }
+            }
+
+            for (int i = 0; i < Companies.Count; i++)
+            {
+                Company company = Companies[i];
+                if (company.Status == CompanyStatus.Bankrupt || company.Status == CompanyStatus.Closed) continue;
+                var done = Research.AdvanceDay(company, date, Hr.TeamEffectiveness(company, Employees, "rnd"), Products);
+                for (int r = 0; r < done.Count; r++)
+                {
+                    EventBus.Publish(new ProjectCompletedEvent
+                    {
+                        OccurredAt = new DateTimeOffset(date),
+                        CompanyId = company.Id,
+                        ProjectName = "Pesquisa concluída: " + done[r].Name,
+                        Success = true
                     });
                 }
             }
