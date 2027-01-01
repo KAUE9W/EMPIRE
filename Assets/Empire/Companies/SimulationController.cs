@@ -502,7 +502,7 @@ namespace Empire.Companies
         }
 
         // OPEX-MONTH closes the period. The journal survives mid-month saves.
-        private static Money ExpensesSinceLastClose(Ledger ledger)
+        public static Money ExpensesSinceLastClose(Ledger ledger)
         {
             Money total = Money.Zero;
             for (int i = ledger.Journal.Count - 1; i >= 0; i--)

@@ -118,12 +118,15 @@ namespace Empire.UI
 
         private void RefreshDashboard(GameBootstrap boot,Company c)
         {
-            var profit=c.MonthlyProfit();
-            _kpiCash.text=BrMoney(c.CashOnHand);
-            _kpiRevenue.text="R$ "+CompactMoney(c.MonthlyRevenue.ToUnits());
-            _kpiProfit.text="R$ "+CompactMoney(profit.ToUnits());
-            _kpiProfit.color=profit.IsNegative?Danger:Accent;
-            _cashDetail.text="Despesas    "+BrMoney(c.MonthlyExpenses);
+            c.CashOnHand = c.Ledger.GetBalance("1000");
+            Money liveExpenses = SimulationController.ExpensesSinceLastClose(c.Ledger);
+            Money shownExpenses = liveExpenses.Cents > 0 ? liveExpenses : c.MonthlyExpenses;
+            Money shownProfit = c.MonthlyRevenue - shownExpenses;
+            _kpiCash.text = BrMoney(c.CashOnHand);
+            _kpiRevenue.text = "R$ " + CompactMoney(c.MonthlyRevenue.ToUnits());
+            _kpiProfit.text = "R$ " + CompactMoney(shownProfit.ToUnits());
+            _kpiProfit.color = shownProfit.IsNegative ? Danger : Accent;
+            _cashDetail.text = "Despesas    " + BrMoney(shownExpenses);
             float risk=c.Risk.BankruptcyRisk;
             bool evaluated=c.Risk.LastEvaluatedAt!=default;
             _kpiRisk.text=evaluated?risk.ToString("0.#",PtMoney)+"%":"—";

@@ -206,7 +206,7 @@ namespace Empire.UI
 
             var sub=CreateRect(main,"Title",Bounds(0,1,1,0,24,-139,24,67)).transform;
             _title=Caption(sub,"",At(0,10,210,52),23,Text,true);
-            _actionFeedback=Caption(sub,"",Bounds(0,0,1,1,225,8,724,8),15,Muted);
+            _actionFeedback=Caption(sub,"",Bounds(0,0,1,1,210,8,166,8),14,Muted);
             _primaryAction=Command(sub,"Criar produto",FromRight(0,16,148,40),CreateNew,true);
             foreach(int page in new[]{2,3,4})
                 _context[page]=CreateRect(sub,"Ferramentas",Bounds(0,0,1,1,0,0,162,0));
